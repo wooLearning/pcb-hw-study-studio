@@ -1,4 +1,5 @@
 import { escapeHtml } from "../utils.js";
+import { renderSegments } from "./segments.js";
 
 const icons = {
   question: "?",
@@ -21,6 +22,6 @@ function markupBody(body, type) {
 export function renderBlock(block, index) {
   return `<section class="lesson-block block-${escapeHtml(block.type)}" data-block="${escapeHtml(block.type)}" style="--block-order:${index}">
     <header><span class="block-icon" aria-hidden="true">${icons[block.type] ?? "·"}</span><h2>${escapeHtml(block.title)}</h2></header>
-    <div class="block-body">${markupBody(block.body, block.type)}</div>
+    <div class="block-body">${block.segments?.length ? renderSegments(block.segments) : markupBody(block.body, block.type)}</div>
   </section>`;
 }

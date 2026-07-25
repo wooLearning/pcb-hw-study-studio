@@ -28,6 +28,74 @@ test("validateCourse accepts a well-formed course and flattenLessons adds part c
   assert.equal(lessons[0].partNumber, 1);
 });
 
+test("validateCourse accepts textbook segments", () => {
+  const rich = structuredClone(sampleCourse);
+  rich[0].lessons[0].blocks[0].segments = [
+    { kind: "paragraph", text: "전류가 흐르면 주변 공간에 자기장이 생긴다." },
+    { kind: "bullets", items: ["방향은 오른손 법칙", "크기는 전류와 거리에 의존"] },
+    { kind: "equation", expression: "H = I / (2πr)", label: "긴 직선 도선 근사" },
+  ];
+  assert.deepEqual(validateCourse(rich), []);
+});
+
+test("validateCourse preserves the legacy body-only block contract", () => {
+  assert.deepEqual(validateCourse(structuredClone(sampleCourse)), []);
+});
+
+test("validateCourse rejects unsupported and malformed segment values", () => {
+  for (const segments of [
+    [],
+    [null],
+    [[]],
+    ["paragraph"],
+    [{ kind: "video", src: "demo.mp4" }],
+  ]) {
+    const broken = structuredClone(sampleCourse);
+    broken[0].lessons[0].blocks[0].segments = segments;
+    assert.ok(validateCourse(broken).length > 0, JSON.stringify(segments));
+  }
+});
+
+test("validateCourse rejects empty paragraph, bullets, and checklist segments", () => {
+  for (const segment of [
+    { kind: "paragraph", text: "  " },
+    { kind: "bullets", items: [] },
+    { kind: "bullets", items: ["valid", ""] },
+    { kind: "checklist", items: [] },
+    { kind: "checklist", items: [null] },
+  ]) {
+    const broken = structuredClone(sampleCourse);
+    broken[0].lessons[0].blocks[0].segments = [segment];
+    assert.ok(validateCourse(broken).length > 0, JSON.stringify(segment));
+  }
+});
+
+test("validateCourse rejects incomplete equations and figures", () => {
+  for (const segment of [
+    { kind: "equation", expression: "", label: "옴의 법칙" },
+    { kind: "equation", expression: "V = IR" },
+    { kind: "figure", src: "", alt: "자기장 방향" },
+    { kind: "figure", src: "field.svg" },
+  ]) {
+    const broken = structuredClone(sampleCourse);
+    broken[0].lessons[0].blocks[0].segments = [segment];
+    assert.ok(validateCourse(broken).length > 0, JSON.stringify(segment));
+  }
+});
+
+test("validateCourse rejects incomplete labs and notes without text", () => {
+  for (const segment of [
+    { kind: "lab", id: "", title: "필드 실험" },
+    { kind: "lab", id: "field-lab" },
+    { kind: "note" },
+    { kind: "note", text: "" },
+  ]) {
+    const broken = structuredClone(sampleCourse);
+    broken[0].lessons[0].blocks[0].segments = [segment];
+    assert.ok(validateCourse(broken).length > 0, JSON.stringify(segment));
+  }
+});
+
 test("validateCourse reports duplicate lesson IDs and malformed blocks", () => {
   const broken = structuredClone(sampleCourse);
   broken[0].lessons.push({

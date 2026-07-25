@@ -1,4 +1,63 @@
 const isText = (value) => typeof value === "string" && value.trim().length > 0;
+const segmentKinds = new Set([
+  "paragraph",
+  "bullets",
+  "equation",
+  "note",
+  "figure",
+  "lab",
+  "checklist",
+]);
+
+const isObject = (value) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+};
+
+function validateSegment(segment, path, errors) {
+  if (!isObject(segment)) {
+    errors.push(`${path}: segment must be an object`);
+    return;
+  }
+  if (!segmentKinds.has(segment.kind)) {
+    errors.push(`${path}: unsupported segment kind "${String(segment.kind)}"`);
+    return;
+  }
+
+  if (segment.kind === "paragraph" && !isText(segment.text)) {
+    errors.push(`${path}: paragraph text is required`);
+  }
+  if (segment.kind === "bullets" || segment.kind === "checklist") {
+    if (!Array.isArray(segment.items) || segment.items.length === 0 || !segment.items.every(isText)) {
+      errors.push(`${path}: ${segment.kind} items must be a non-empty array of strings`);
+    }
+  }
+  if (segment.kind === "equation") {
+    if (!isText(segment.expression)) errors.push(`${path}: equation expression is required`);
+    if (!isText(segment.label)) errors.push(`${path}: equation label is required`);
+  }
+  if (segment.kind === "figure") {
+    if (!isText(segment.src)) errors.push(`${path}: figure src is required`);
+    if (!isText(segment.alt)) errors.push(`${path}: figure alt is required`);
+    if (segment.caption !== undefined && !isText(segment.caption)) {
+      errors.push(`${path}: figure caption must be a non-empty string`);
+    }
+  }
+  if (segment.kind === "lab") {
+    if (!isText(segment.id)) errors.push(`${path}: lab id is required`);
+    if (!isText(segment.title)) errors.push(`${path}: lab title is required`);
+  }
+  if (segment.kind === "note") {
+    if (!isText(segment.text)) errors.push(`${path}: note text is required`);
+    if (segment.title !== undefined && !isText(segment.title)) {
+      errors.push(`${path}: note title must be a non-empty string`);
+    }
+    if (segment.tone !== undefined && !isText(segment.tone)) {
+      errors.push(`${path}: note tone must be a non-empty string`);
+    }
+  }
+}
 
 export function validateCourse(parts) {
   const errors = [];
@@ -38,6 +97,15 @@ export function validateCourse(parts) {
         const blockPath = `${lessonPath}.block[${blockIndex}]`;
         if (!isText(block?.type)) errors.push(`${blockPath}: block type is required`);
         if (!isText(block?.body)) errors.push(`${blockPath}: block body is required`);
+        if (block?.segments !== undefined) {
+          if (!Array.isArray(block.segments) || block.segments.length === 0) {
+            errors.push(`${blockPath}: segments must be a non-empty array`);
+          } else {
+            block.segments.forEach((segment, segmentIndex) => {
+              validateSegment(segment, `${blockPath}.segment[${segmentIndex}]`, errors);
+            });
+          }
+        }
       });
     });
   });
