@@ -53,7 +53,7 @@ function uniqueBlockSlug(block, index, blocks) {
   return current;
 }
 
-export function renderBlock(block, index, blocks) {
+export function renderBlock(block, index = 0, blocks) {
   const sectionId = `section-${uniqueBlockSlug(block, index, blocks)}`;
   return `<section id="${sectionId}" class="lesson-block block-${escapeHtml(block.type)}" data-block="${escapeHtml(block.type)}" data-outline-title="${escapeHtml(block.title)}" style="--block-order:${index}">
     <header><span class="block-icon" aria-hidden="true">${icons[block.type] ?? "·"}</span><h2>${escapeHtml(block.title)}</h2></header>

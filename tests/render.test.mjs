@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { focusCoursePartToggle, renderCourseRail } from "../app/render/shell.js";
+import { renderBlock } from "../app/render/blocks.js";
 import { renderLesson, renderToolPage } from "../app/render/lesson.js";
+import { renderPageOutline } from "../app/render/outline.js";
 
 const course = [{
   id: "part",
@@ -127,6 +129,31 @@ test("lesson blocks emit escaped outline metadata with stable unique ids", () =>
   assert.match(html, /id="section-question-3"/);
   assert.match(html, /data-outline-title="먼저 &lt;직관&gt;"/);
   assert.equal(new Set([...html.matchAll(/id="(section-[^"]+)"/g)].map((match) => match[1])).size, 3);
+});
+
+test("outline targets correspond exactly to generated lesson section ids", () => {
+  const lessonHtml = renderLesson(course[0].lessons[0], {
+    part: course[0],
+    previous: null,
+    next: null,
+    completed: false,
+  });
+  const sections = [...lessonHtml.matchAll(/id="(section-[^"]+)"[^>]*data-outline-title="([^"]*)"/g)]
+    .map(([, id, title]) => ({ id, title }));
+  const outlineHtml = renderPageOutline(sections);
+  const hrefs = [...outlineHtml.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
+  const targets = [...outlineHtml.matchAll(/data-outline-target="([^"]+)"/g)]
+    .map((match) => match[1]);
+
+  assert.deepEqual(hrefs, sections.map(({ id }) => id));
+  assert.deepEqual(targets, sections.map(({ id }) => id));
+});
+
+test("direct block rendering defaults to a stable first-section id", () => {
+  const html = renderBlock({ type: "question", title: "질문", body: "본문" });
+
+  assert.match(html, /id="section-question-1"/);
+  assert.doesNotMatch(html, /NaN/);
 });
 
 test("lesson renderer encodes adjacent lesson ids as route segments", () => {

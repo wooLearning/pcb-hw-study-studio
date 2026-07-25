@@ -1,10 +1,7 @@
 import { escapeHtml } from "../utils.js";
 
-function sanitizeSectionId(value) {
-  return String(value ?? "")
-    .trim()
-    .replace(/[^A-Za-z0-9_-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+function isSafeSectionId(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_-]+$/.test(value);
 }
 
 export function renderPageOutline(sections, activeId) {
@@ -13,44 +10,55 @@ export function renderPageOutline(sections, activeId) {
   const usedIds = new Set();
   const safeSections = sections
     .filter((section) => section && typeof section === "object")
-    .map((section) => ({
-      baseId: sanitizeSectionId(section.id),
-      title: String(section.title ?? ""),
-    }))
-    .filter((section) => section.baseId)
+    .filter((section) => {
+      if (!isSafeSectionId(section.id) || usedIds.has(section.id)) return false;
+      usedIds.add(section.id);
+      return true;
+    })
     .map((section) => {
-      let id = section.baseId;
-      let suffix = 2;
-      while (usedIds.has(id)) {
-        id = `${section.baseId}-${suffix}`;
-        suffix += 1;
-      }
-      usedIds.add(id);
-      return { id, title: section.title };
+      return { id: section.id, title: String(section.title ?? "") };
     });
 
   if (!safeSections.length) return "";
 
-  const requestedActiveId = sanitizeSectionId(activeId);
-  const currentId = safeSections.find(({ id }) => id === requestedActiveId)?.id
+  const currentId = safeSections.find(({ id }) => id === activeId)?.id
     ?? safeSections[0].id;
 
   return `<div class="page-outline__inner">
     <strong>이 페이지에서</strong>
-    <ol>${safeSections.map((section) => `<li><a href="#${escapeHtml(section.id)}"${section.id === currentId ? ' aria-current="location"' : ""}>${escapeHtml(section.title)}</a></li>`).join("")}</ol>
+    <ol>${safeSections.map((section) => `<li><a href="#${escapeHtml(section.id)}" data-outline-target="${escapeHtml(section.id)}"${section.id === currentId ? ' aria-current="location"' : ""}>${escapeHtml(section.title)}</a></li>`).join("")}</ol>
   </div>`;
 }
 
 export function setActiveOutlineLink(outline, activeId) {
   if (!outline || !activeId) return false;
 
-  const links = [...outline.querySelectorAll('a[href^="#"]')];
-  const target = links.find((link) => link.hash === `#${activeId}`);
+  const links = [...outline.querySelectorAll("a[data-outline-target]")];
+  const target = links.find((link) => link.dataset.outlineTarget === activeId);
   if (!target) return false;
 
   links.forEach((link) => link.removeAttribute("aria-current"));
   target.setAttribute("aria-current", "location");
   return true;
+}
+
+export function selectActiveOutlineSection(sections, anchorTop = 76) {
+  if (!Array.isArray(sections) || !sections.length) return null;
+
+  let lastPassed = null;
+  let nearestUpcoming = null;
+
+  for (const section of sections) {
+    const rect = section.getBoundingClientRect();
+    if (rect.top <= anchorTop && rect.bottom > anchorTop) return section;
+    if (rect.top <= anchorTop) {
+      lastPassed = section;
+    } else if (!nearestUpcoming) {
+      nearestUpcoming = section;
+    }
+  }
+
+  return lastPassed ?? nearestUpcoming ?? sections[0];
 }
 
 export function observePageOutline(outline, sections) {
@@ -64,34 +72,9 @@ export function observePageOutline(outline, sections) {
   }
 
   const anchorTop = 76;
-  const visibleSections = new Map();
-  const observer = new globalThis.IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      if (entry.isIntersecting) {
-        visibleSections.set(entry.target, {
-          top: entry.boundingClientRect.top,
-          ratio: entry.intersectionRatio,
-        });
-      } else {
-        visibleSections.delete(entry.target);
-      }
-    });
-
-    const visible = [...visibleSections.entries()]
-      .sort(([, a], [, b]) =>
-        Math.abs(a.top - anchorTop) - Math.abs(b.top - anchorTop)
-        || b.ratio - a.ratio);
-
-    let activeSection = visible[0]?.[0];
-    if (!activeSection) {
-      activeSection = sections[0];
-      for (const section of sections) {
-        if (section.getBoundingClientRect().top > anchorTop) break;
-        activeSection = section;
-      }
-    }
-
-    setActiveOutlineLink(outline, activeSection.id);
+  const observer = new globalThis.IntersectionObserver(() => {
+    const activeSection = selectActiveOutlineSection(sections, anchorTop);
+    if (activeSection) setActiveOutlineLink(outline, activeSection.id);
   }, {
     rootMargin: `-${anchorTop}px 0px -65% 0px`,
     threshold: [0, 0.1, 0.5, 1],
@@ -99,4 +82,35 @@ export function observePageOutline(outline, sections) {
 
   sections.forEach((section) => observer.observe(section));
   return observer;
+}
+
+export function handlePageOutlineClick(event, stage, prefersReducedMotion) {
+  const link = event.target?.closest?.("a[data-outline-target]");
+  if (!link) return false;
+  if (
+    (event.button != null && event.button !== 0)
+    || event.metaKey
+    || event.ctrlKey
+    || event.shiftKey
+    || event.altKey
+  ) {
+    return false;
+  }
+
+  event.preventDefault();
+  const targetId = link.dataset.outlineTarget;
+  if (!isSafeSectionId(targetId) || !stage) return false;
+
+  const target = [...stage.querySelectorAll("[id][data-outline-title]")]
+    .find((section) => section.id === targetId);
+  if (!target) return false;
+
+  const reduceMotion = prefersReducedMotion
+    ?? globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ?? false;
+  target.scrollIntoView({
+    behavior: reduceMotion ? "auto" : "smooth",
+    block: "start",
+  });
+  return true;
 }

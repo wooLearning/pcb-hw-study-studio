@@ -4,7 +4,11 @@ import { createRouter, lessonRouteHref } from "./router.js";
 import { buildSearchIndex, searchLessons } from "./search.js";
 import { createStudyStore } from "./store.js";
 import { renderLesson, renderToolPage } from "./render/lesson.js";
-import { observePageOutline, renderPageOutline } from "./render/outline.js";
+import {
+  handlePageOutlineClick,
+  observePageOutline,
+  renderPageOutline,
+} from "./render/outline.js";
 import { focusCoursePartToggle, renderCourseRail } from "./render/shell.js";
 import { escapeHtml } from "./utils.js";
 
@@ -136,6 +140,9 @@ function showSearchResults() {
 
 document.querySelector("#search-open").addEventListener("click", openSearch);
 elements.searchInput.addEventListener("input", showSearchResults);
+elements.outline.addEventListener("click", (event) => {
+  handlePageOutlineClick(event, elements.stage);
+});
 elements.tree.addEventListener("click", (event) => {
   const button = event.target.closest(".course-part__toggle");
   if (!button || !elements.tree.contains(button)) return;
