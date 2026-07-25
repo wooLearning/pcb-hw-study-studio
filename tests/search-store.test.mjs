@@ -27,3 +27,50 @@ test("study store persists completion, bookmarks and theme", () => {
   assert.equal(restored.isBookmarked("scope-chain"), true);
   assert.equal(restored.getState().theme, "light");
 });
+
+test("study store toggles and persists expanded course parts", () => {
+  const storage = createMemoryStorage();
+  const store = createStudyStore(storage);
+
+  assert.equal(store.isPartExpanded("foundations"), false);
+  assert.equal(store.toggleExpandedPart("foundations"), true);
+  assert.equal(store.isPartExpanded("foundations"), true);
+  assert.deepEqual(store.getState().expandedParts, ["foundations"]);
+  assert.deepEqual(createStudyStore(storage).getState().expandedParts, ["foundations"]);
+
+  assert.equal(store.toggleExpandedPart("foundations"), false);
+  assert.deepEqual(createStudyStore(storage).getState().expandedParts, []);
+});
+
+test("study store normalizes malformed fields while migrating legacy state", () => {
+  const legacyStorage = createMemoryStorage();
+  legacyStorage.setItem("pcb-hw-study-studio:v2", JSON.stringify({
+    completed: ["return-path"],
+    bookmarks: ["scope-chain"],
+    theme: "light",
+    lastLesson: "scope-chain",
+  }));
+  assert.deepEqual(createStudyStore(legacyStorage).getState(), {
+    completed: ["return-path"],
+    bookmarks: ["scope-chain"],
+    expandedParts: [],
+    theme: "light",
+    lastLesson: "scope-chain",
+  });
+
+  const malformedStorage = createMemoryStorage();
+  malformedStorage.setItem("pcb-hw-study-studio:v2", JSON.stringify({
+    completed: "return-path",
+    bookmarks: ["scope-chain", "scope-chain", null],
+    expandedParts: "foundations",
+    theme: "solarized",
+    lastLesson: 42,
+  }));
+  assert.deepEqual(createStudyStore(malformedStorage).getState(), {
+    completed: [],
+    bookmarks: ["scope-chain"],
+    expandedParts: [],
+    theme: "dark",
+    lastLesson: "study-map",
+  });
+});

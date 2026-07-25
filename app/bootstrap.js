@@ -37,14 +37,12 @@ function updateProgress() {
 }
 
 function updateRail() {
+  const state = store.getState();
   elements.tree.innerHTML = renderCourseRail(course, {
-    completed: store.getState().completed,
+    completed: state.completed,
     currentLessonId: currentLesson?.id,
+    expandedParts: state.expandedParts,
   });
-  elements.tree.querySelectorAll(".part-toggle").forEach((button) => button.addEventListener("click", () => {
-    const expanded = button.getAttribute("aria-expanded") === "true";
-    button.setAttribute("aria-expanded", String(!expanded));
-  }));
 }
 
 function closeDrawers() {
@@ -111,6 +109,12 @@ function showSearchResults() {
 
 document.querySelector("#search-open").addEventListener("click", openSearch);
 elements.searchInput.addEventListener("input", showSearchResults);
+elements.tree.addEventListener("click", (event) => {
+  const button = event.target.closest(".course-part__toggle");
+  if (!button || !elements.tree.contains(button)) return;
+  store.toggleExpandedPart(button.dataset.partId);
+  updateRail();
+});
 elements.bookmark.addEventListener("click", () => {
   if (!currentLesson) return;
   store.toggleBookmark(currentLesson.id);
