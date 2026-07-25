@@ -25,13 +25,48 @@ export function renderStaticFallback(container, {
   figure.setAttribute("role", "group");
   figure.setAttribute("aria-describedby", explanationId);
 
+  let image = null;
+  let errorState = null;
+  let retry = null;
+  let showImageError = null;
+  let retryImage = null;
+  let showImage = null;
   if (src) {
-    const image = documentRef.createElement("img");
+    image = documentRef.createElement("img");
     image.setAttribute("src", src);
     image.setAttribute("alt", alt);
     image.setAttribute("loading", "lazy");
     image.setAttribute("decoding", "async");
-    figure.append(image);
+
+    errorState = documentRef.createElement("div");
+    errorState.className = "three-d-fallback__error";
+    errorState.setAttribute("role", "alert");
+    errorState.setAttribute("aria-live", "polite");
+    errorState.hidden = true;
+    errorState.textContent = "정적 설명 이미지를 불러오지 못했습니다.";
+    retry = documentRef.createElement("button");
+    retry.className = "three-d-fallback__retry";
+    retry.setAttribute("type", "button");
+    retry.textContent = "이미지 다시 불러오기";
+    errorState.append(retry);
+
+    showImageError = () => {
+      image.hidden = true;
+      errorState.hidden = false;
+    };
+    showImage = () => {
+      image.hidden = false;
+      errorState.hidden = true;
+    };
+    retryImage = () => {
+      showImage();
+      image.removeAttribute?.("src");
+      image.setAttribute("src", src);
+    };
+    image.addEventListener("error", showImageError);
+    image.addEventListener("load", showImage);
+    retry.addEventListener("click", retryImage);
+    figure.append(image, errorState);
   } else {
     const placeholder = documentRef.createElement("div");
     placeholder.className = "three-d-fallback__placeholder";
@@ -60,6 +95,9 @@ export function renderStaticFallback(container, {
     dispose() {
       if (disposed) return;
       disposed = true;
+      image?.removeEventListener?.("error", showImageError);
+      image?.removeEventListener?.("load", showImage);
+      retry?.removeEventListener?.("click", retryImage);
       figure.remove();
     },
   };

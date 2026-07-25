@@ -30,7 +30,9 @@ body {
 .completion-card,
 .lesson-nav,
 .drawer-shade,
-.lab-controls {
+.lab-controls,
+.three-d-controls,
+.three-d-fallback__retry {
   display: none !important;
 }
 

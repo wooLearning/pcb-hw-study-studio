@@ -13,6 +13,9 @@ const DEFAULT_VIEW = Object.freeze({
   far: 200,
 });
 
+const webGLSupportedDocuments = new WeakSet();
+let sceneSequence = 0;
+
 function loadVendoredThree() {
   return import("../../../vendor/three.module.min.js");
 }
@@ -41,18 +44,37 @@ function requireContainer(container) {
   }
 }
 
+function releaseProbeContext(context) {
+  try {
+    context?.getExtension?.("WEBGL_lose_context")?.loseContext?.();
+  } catch {
+    // Capability detection must not fail because a driver rejects explicit context loss.
+  }
+}
+
 export function supportsWebGL(documentRef = globalThis.document) {
   if (!documentRef?.createElement) return false;
+  if (webGLSupportedDocuments.has(documentRef)) return true;
+
+  let context = null;
   try {
     const canvas = documentRef.createElement("canvas");
-    return Boolean(
-      canvas.getContext?.("webgl2", { failIfMajorPerformanceCaveat: true })
-      || canvas.getContext?.("webgl", { failIfMajorPerformanceCaveat: true })
-      || canvas.getContext?.("experimental-webgl", { failIfMajorPerformanceCaveat: true }),
-    );
+    for (const kind of ["webgl2", "webgl", "experimental-webgl"]) {
+      try {
+        context = canvas.getContext?.(kind, { failIfMajorPerformanceCaveat: true }) ?? null;
+      } catch {
+        context = null;
+      }
+      if (context) break;
+    }
   } catch {
     return false;
   }
+
+  if (!context) return false;
+  releaseProbeContext(context);
+  webGLSupportedDocuments.add(documentRef);
+  return true;
 }
 
 function visitTextures(value, textures, visited) {
@@ -75,6 +97,16 @@ function visitTextures(value, textures, visited) {
   }
 }
 
+function safelyDispose(resources) {
+  for (const resource of resources) {
+    try {
+      resource.dispose();
+    } catch {
+      // Continue releasing sibling GPU resources after one driver-level failure.
+    }
+  }
+}
+
 export function disposeSceneResources(scene) {
   if (!scene) return;
 
@@ -93,13 +125,40 @@ export function disposeSceneResources(scene) {
     }
   };
 
-  if (typeof scene.traverse === "function") scene.traverse(collect);
+  try {
+    scene.traverse?.(collect);
+  } catch {
+    // Dispose resources already collected from a partially constructed scene.
+  }
   visitTextures(scene.background, textures, visited);
   visitTextures(scene.environment, textures, visited);
 
-  for (const texture of textures) texture.dispose();
-  for (const material of materials) material.dispose();
-  for (const geometry of geometries) geometry.dispose();
+  safelyDispose(textures);
+  safelyDispose(materials);
+  safelyDispose(geometries);
+}
+
+function createCleanupStack() {
+  const callbacks = [];
+  let active = true;
+
+  return {
+    defer(callback) {
+      if (!active) throw new Error("cannot register cleanup after disposal");
+      callbacks.push(callback);
+    },
+    run() {
+      if (!active) return;
+      active = false;
+      while (callbacks.length) {
+        try {
+          callbacks.pop()();
+        } catch {
+          // Transaction rollback is best-effort and always advances to older resources.
+        }
+      }
+    },
+  };
 }
 
 function createButton(documentRef, label, text) {
@@ -137,34 +196,27 @@ function getEnvironment(container, overrides = {}) {
   };
 }
 
-export async function createSceneShell(container, options = {}) {
-  requireContainer(container);
-
-  const environment = getEnvironment(container, options.environment);
-  const { documentRef, windowRef } = environment;
-  const fallback = options.fallback ?? DEFAULT_FALLBACK;
-
-  if (!supportsWebGL(documentRef)) {
-    return createFallbackShell(container, fallback);
-  }
-
-  let THREE;
-  let renderer;
-  try {
-    THREE = await (options.loadThree ?? loadVendoredThree)();
-    renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      powerPreference: "high-performance",
-    });
-  } catch {
-    renderer?.dispose?.();
-    return createFallbackShell(container, fallback);
-  }
+function initializeSceneShell({
+  container,
+  options,
+  environment,
+  THREE,
+  renderer,
+  cleanup,
+}) {
+  cleanup.defer(() => {
+    try {
+      renderer.dispose();
+    } finally {
+      renderer.forceContextLoss?.();
+    }
+  });
 
   const view = normalizedView(options.view);
   const scene = new THREE.Scene();
+  cleanup.defer(() => disposeSceneResources(scene));
   const camera = new THREE.PerspectiveCamera(view.fov, 1, view.near, view.far);
+  const { documentRef, windowRef } = environment;
   const [targetX, targetY, targetZ] = view.target;
   const initialOffset = {
     x: view.position[0] - targetX,
@@ -183,6 +235,7 @@ export async function createSceneShell(container, options = {}) {
   const orbit = { ...initialOrbit };
 
   const root = documentRef.createElement("section");
+  cleanup.defer(() => root.remove());
   root.className = "three-d-shell";
   const viewport = documentRef.createElement("div");
   viewport.className = "three-d-viewport";
@@ -193,7 +246,7 @@ export async function createSceneShell(container, options = {}) {
     options.label ?? "3D 장면. 방향키로 회전하고 더하기와 빼기로 확대하거나 축소합니다.",
   );
 
-  const descriptionId = `three-d-description-${Math.random().toString(36).slice(2, 10)}`;
+  const descriptionId = `three-d-description-${++sceneSequence}`;
   const description = documentRef.createElement("p");
   description.className = "three-d-description";
   description.setAttribute("id", descriptionId);
@@ -227,11 +280,15 @@ export async function createSceneShell(container, options = {}) {
   let reducedMotion = false;
   let frameId = null;
   let lastFrameTime = 0;
-  let resizeObserver = null;
-  let intersectionObserver = null;
   let dragging = false;
   let previousPointer = null;
   const listeners = [];
+
+  cleanup.defer(() => {
+    for (const [target, type, listener, listenerOptions] of listeners.splice(0)) {
+      target?.removeEventListener?.(type, listener, listenerOptions);
+    }
+  });
 
   const listen = (target, type, listener, listenerOptions) => {
     target?.addEventListener?.(type, listener, listenerOptions);
@@ -263,6 +320,7 @@ export async function createSceneShell(container, options = {}) {
     environment.cancelFrame?.(frameId);
     frameId = null;
   };
+  cleanup.defer(stopFrame);
 
   const runFrame = (time = 0) => {
     frameId = null;
@@ -380,19 +438,21 @@ export async function createSceneShell(container, options = {}) {
   listen(documentRef, "visibilitychange", visibilityHandler);
 
   if (environment.ResizeObserverClass) {
-    resizeObserver = new environment.ResizeObserverClass(resize);
+    const resizeObserver = new environment.ResizeObserverClass(resize);
+    cleanup.defer(() => resizeObserver.disconnect());
     resizeObserver.observe(viewport);
   } else {
     listen(windowRef, "resize", resize);
   }
 
   if (environment.IntersectionObserverClass) {
-    intersectionObserver = new environment.IntersectionObserverClass((entries) => {
+    const intersectionObserver = new environment.IntersectionObserverClass((entries) => {
       const entry = entries.find((item) => item.target === root) ?? entries[0];
       inViewport = Boolean(entry?.isIntersecting && entry.intersectionRatio > 0);
       syncAnimation();
       if (inViewport) renderOnce();
     }, { rootMargin: "80px 0px", threshold: 0.01 });
+    cleanup.defer(() => intersectionObserver.disconnect());
     intersectionObserver.observe(root);
   }
 
@@ -414,16 +474,7 @@ export async function createSceneShell(container, options = {}) {
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    stopFrame();
-    resizeObserver?.disconnect();
-    intersectionObserver?.disconnect();
-    for (const [target, type, listener, listenerOptions] of listeners.splice(0)) {
-      target?.removeEventListener?.(type, listener, listenerOptions);
-    }
-    disposeSceneResources(scene);
-    renderer.dispose();
-    renderer.forceContextLoss?.();
-    root.remove();
+    cleanup.run();
   };
 
   return {
@@ -440,4 +491,36 @@ export async function createSceneShell(container, options = {}) {
     renderOnce,
     dispose,
   };
+}
+
+export async function createSceneShell(container, options = {}) {
+  requireContainer(container);
+
+  const environment = getEnvironment(container, options.environment);
+  const fallback = options.fallback ?? DEFAULT_FALLBACK;
+
+  if (!supportsWebGL(environment.documentRef)) {
+    return createFallbackShell(container, fallback);
+  }
+
+  const cleanup = createCleanupStack();
+  try {
+    const THREE = await (options.loadThree ?? loadVendoredThree)();
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: "high-performance",
+    });
+    return initializeSceneShell({
+      container,
+      options,
+      environment,
+      THREE,
+      renderer,
+      cleanup,
+    });
+  } catch {
+    cleanup.run();
+    return createFallbackShell(container, fallback);
+  }
 }

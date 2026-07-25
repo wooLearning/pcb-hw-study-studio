@@ -30,6 +30,7 @@ class FakeNode {
     if (!this.parentNode) return;
     this.parentNode.children = this.parentNode.children.filter((node) => node !== this);
     this.parentNode = null;
+    this.onRemove?.();
   }
 
   setAttribute(name, value) {
@@ -54,6 +55,10 @@ class FakeNode {
     for (const listener of this.listeners.get(event.type) ?? []) listener(event);
   }
 
+  listenerCount(type) {
+    return this.listeners.get(type)?.size ?? 0;
+  }
+
   getBoundingClientRect() {
     return { width: this.clientWidth, height: this.clientHeight };
   }
@@ -68,14 +73,21 @@ class FakeNode {
   }
 }
 
-function createFakeDocument({ webGL = false } = {}) {
+function createFakeDocument({ webGL = false, contextFactory } = {}) {
   const listeners = new Map();
-  return {
+  const documentRef = {
     hidden: false,
+    createdCanvases: 0,
+    contextRequests: [],
     createElement(tagName) {
       const node = new FakeNode(tagName, this);
       if (tagName === "canvas") {
-        node.getContext = () => (webGL ? {} : null);
+        this.createdCanvases += 1;
+        node.getContext = (kind) => {
+          this.contextRequests.push(kind);
+          if (!webGL) return null;
+          return contextFactory?.(kind) ?? {};
+        };
       }
       return node;
     },
@@ -94,10 +106,251 @@ function createFakeDocument({ webGL = false } = {}) {
       return listeners.get(type)?.size ?? 0;
     },
   };
+  return documentRef;
 }
 
 function walk(node) {
   return [node, ...node.children.flatMap(walk)];
+}
+
+function createLifecycleHarness({ failAt = "" } = {}) {
+  const calls = {
+    events: [],
+    lostProbeContexts: 0,
+    renderers: [],
+    resizeObservers: [],
+    intersectionObservers: [],
+    sceneResources: { geometry: 0, material: 0, texture: 0 },
+  };
+  const context = {
+    getExtension(name) {
+      if (name !== "WEBGL_lose_context") return null;
+      return {
+        loseContext() {
+          calls.lostProbeContexts += 1;
+        },
+      };
+    },
+  };
+  const documentRef = createFakeDocument({
+    webGL: true,
+    contextFactory: () => context,
+  });
+  const originalCreateElement = documentRef.createElement.bind(documentRef);
+  let domFailurePending = failAt === "dom";
+  documentRef.createElement = (tagName) => {
+    if (domFailurePending && tagName === "section") {
+      domFailurePending = false;
+      throw new Error("DOM allocation failed");
+    }
+    const node = originalCreateElement(tagName);
+    if (tagName === "section") {
+      node.onRemove = () => calls.events.push("root-remove");
+    }
+    return node;
+  };
+  if (failAt === "listener") {
+    const originalAddEventListener = documentRef.addEventListener.bind(documentRef);
+    let listenerFailurePending = true;
+    documentRef.addEventListener = (type, listener) => {
+      if (listenerFailurePending && type === "visibilitychange") {
+        listenerFailurePending = false;
+        throw new Error("listener registration failed");
+      }
+      originalAddEventListener(type, listener);
+    };
+  }
+  const originalRemoveEventListener = documentRef.removeEventListener.bind(documentRef);
+  documentRef.removeEventListener = (type, listener) => {
+    calls.events.push(`listener-remove:${type}`);
+    originalRemoveEventListener(type, listener);
+  };
+  const container = new FakeNode("div", documentRef);
+
+  class Scene {
+    constructor() {
+      if (failAt === "scene") throw new Error("scene construction failed");
+      const texture = {
+        isTexture: true,
+        dispose() {
+          calls.sceneResources.texture += 1;
+          calls.events.push("texture-dispose");
+        },
+      };
+      this.items = [{
+        geometry: {
+          dispose() {
+            calls.sceneResources.geometry += 1;
+            calls.events.push("geometry-dispose");
+          },
+        },
+        material: {
+          map: texture,
+          dispose() {
+            calls.sceneResources.material += 1;
+            calls.events.push("material-dispose");
+          },
+        },
+      }];
+    }
+
+    traverse(callback) {
+      for (const item of this.items) callback(item);
+    }
+  }
+
+  class PerspectiveCamera {
+    constructor() {
+      if (failAt === "camera") throw new Error("camera construction failed");
+      this.position = { set() {} };
+      this.aspect = 1;
+    }
+
+    lookAt() {}
+
+    updateProjectionMatrix() {}
+  }
+
+  class WebGLRenderer {
+    constructor() {
+      if (failAt === "renderer") throw new Error("renderer construction failed");
+      this.domElement = documentRef.createElement("canvas");
+      this.sizes = [];
+      this.renderCount = 0;
+      this.disposeCount = 0;
+      this.forceContextLossCount = 0;
+      calls.renderers.push(this);
+    }
+
+    setPixelRatio(value) {
+      this.pixelRatio = value;
+    }
+
+    setSize(width, height) {
+      if (failAt === "resize") throw new Error("renderer resize failed");
+      this.sizes.push([width, height]);
+    }
+
+    render() {
+      if (failAt === "render") throw new Error("renderer render failed");
+      this.renderCount += 1;
+    }
+
+    dispose() {
+      this.disposeCount += 1;
+      calls.events.push("renderer-dispose");
+    }
+
+    forceContextLoss() {
+      this.forceContextLossCount += 1;
+      calls.events.push("renderer-force-context-loss");
+    }
+  }
+
+  class ResizeObserver {
+    constructor(callback) {
+      if (failAt === "resize-constructor") throw new Error("resize observer construction failed");
+      this.callback = callback;
+      this.disconnectCount = 0;
+      calls.resizeObservers.push(this);
+    }
+
+    observe(target) {
+      this.target = target;
+      if (failAt === "resize-observe") throw new Error("resize observation failed");
+    }
+
+    trigger() {
+      this.callback([{ target: this.target, contentRect: this.target.getBoundingClientRect() }]);
+    }
+
+    disconnect() {
+      this.disconnectCount += 1;
+      calls.events.push("resize-disconnect");
+    }
+  }
+
+  class IntersectionObserver {
+    constructor(callback) {
+      if (failAt === "intersection-constructor") {
+        throw new Error("intersection observer construction failed");
+      }
+      this.callback = callback;
+      this.disconnectCount = 0;
+      calls.intersectionObservers.push(this);
+    }
+
+    observe(target) {
+      this.target = target;
+      if (failAt === "intersection-observe") throw new Error("intersection observation failed");
+    }
+
+    trigger(isIntersecting) {
+      this.callback([{
+        target: this.target,
+        isIntersecting,
+        intersectionRatio: isIntersecting ? 1 : 0,
+      }]);
+    }
+
+    disconnect() {
+      this.disconnectCount += 1;
+      calls.events.push("intersection-disconnect");
+    }
+  }
+
+  const motionListeners = new Set();
+  const motionQuery = {
+    matches: failAt === "initial-reduced-motion",
+    addEventListener(type, listener) {
+      if (type === "change") motionListeners.add(listener);
+    },
+    removeEventListener(type, listener) {
+      if (type === "change") motionListeners.delete(listener);
+    },
+    trigger(matches) {
+      this.matches = matches;
+      for (const listener of motionListeners) listener({ matches });
+    },
+    listenerCount() {
+      return motionListeners.size;
+    },
+  };
+  const pendingFrames = new Map();
+  const cancelledFrames = [];
+  let nextFrameId = 1;
+  const windowRef = {
+    devicePixelRatio: 3,
+    requestAnimationFrame(callback) {
+      const id = nextFrameId++;
+      pendingFrames.set(id, callback);
+      return id;
+    },
+    cancelAnimationFrame(id) {
+      pendingFrames.delete(id);
+      cancelledFrames.push(id);
+      calls.events.push("frame-cancel");
+    },
+    matchMedia() {
+      return motionQuery;
+    },
+  };
+
+  return {
+    calls,
+    documentRef,
+    container,
+    three: { Scene, PerspectiveCamera, WebGLRenderer },
+    environment: {
+      document: documentRef,
+      window: windowRef,
+      ResizeObserver,
+      IntersectionObserver,
+    },
+    motionQuery,
+    pendingFrames,
+    cancelledFrames,
+  };
 }
 
 test("3d scene shell supports pause, resize, and disposal", async () => {
@@ -112,6 +365,36 @@ test("3d scene shell supports pause, resize, and disposal", async () => {
   assert.match(source, /aria-describedby/);
   assert.match(source, /["']keydown["']/);
   assert.match(source, /["']pointerdown["']/);
+});
+
+test("WebGL capability probes release their context and cache per document", async () => {
+  const { supportsWebGL } = await import("../app/labs/three-d/scene-shell.js");
+  let probeCount = 0;
+  let lossCount = 0;
+  const context = {
+    getExtension(name) {
+      assert.equal(name, "WEBGL_lose_context");
+      return {
+        loseContext() {
+          lossCount += 1;
+        },
+      };
+    },
+  };
+  const documentRef = createFakeDocument({
+    webGL: true,
+    contextFactory(kind) {
+      probeCount += 1;
+      assert.equal(kind, "webgl2");
+      return context;
+    },
+  });
+
+  assert.equal(supportsWebGL(documentRef), true);
+  assert.equal(supportsWebGL(documentRef), true);
+  assert.equal(probeCount, 1);
+  assert.equal(lossCount, 1);
+  assert.equal(documentRef.createdCanvases, 1);
 });
 
 test("3d scene shell loads only the local vendored Three.js module", async () => {
@@ -147,6 +430,48 @@ test("static fallback renders an image and a visible accessible explanation", as
   assert.equal(figure?.getAttribute("aria-describedby"), explanation?.getAttribute("id"));
 
   fallback.dispose();
+  assert.equal(container.children.length, 0);
+});
+
+test("fallback image failure reveals an accessible retry and disposes its listeners", async () => {
+  const { renderStaticFallback } = await import("../app/labs/three-d/static-fallback.js");
+  const documentRef = createFakeDocument();
+  const container = new FakeNode("div", documentRef);
+  const source = "assets/lab-fallbacks/return-path.png";
+
+  const fallback = renderStaticFallback(container, {
+    src: source,
+    alt: "리턴 경로 정적 비교",
+    explanation: "3D 장면 대신 전류 경로를 정적 그림으로 설명합니다.",
+  });
+  const nodes = walk(container);
+  const image = nodes.find((node) => node.tagName === "IMG");
+  const errorState = nodes.find((node) => node.className === "three-d-fallback__error");
+  const retry = nodes.find((node) => node.className === "three-d-fallback__retry");
+
+  assert.ok(image);
+  assert.ok(errorState);
+  assert.ok(retry);
+  assert.equal(errorState.getAttribute("role"), "alert");
+  assert.equal(errorState.hidden, true);
+  assert.equal(image.listenerCount("error"), 1);
+  assert.equal(image.listenerCount("load"), 1);
+  assert.equal(retry.listenerCount("click"), 1);
+
+  image.dispatchEvent({ type: "error" });
+  assert.equal(image.hidden, true);
+  assert.equal(errorState.hidden, false);
+  assert.match(errorState.textContent, /불러오지 못했습니다/);
+
+  retry.dispatchEvent({ type: "click" });
+  assert.equal(image.hidden, false);
+  assert.equal(errorState.hidden, true);
+  assert.equal(image.getAttribute("src"), source);
+
+  fallback.dispose();
+  assert.equal(image.listenerCount("error"), 0);
+  assert.equal(image.listenerCount("load"), 0);
+  assert.equal(retry.listenerCount("click"), 0);
   assert.equal(container.children.length, 0);
 });
 
@@ -195,6 +520,181 @@ test("scene factory falls back when renderer construction fails", async () => {
 
   assert.equal(shell.kind, "fallback");
   assert.ok(walk(container).some((node) => node.className === "three-d-fallback"));
+});
+
+test("scene initialization rolls every acquired resource back before fallback", async (context) => {
+  const { createSceneShell } = await import("../app/labs/three-d/scene-shell.js");
+  for (const failAt of [
+    "scene",
+    "camera",
+    "dom",
+    "listener",
+    "resize-constructor",
+    "resize-observe",
+    "intersection-constructor",
+    "intersection-observe",
+    "resize",
+    "render",
+  ]) {
+    await context.test(failAt, async () => {
+      const harness = createLifecycleHarness({ failAt });
+      const shell = await createSceneShell(harness.container, {
+        loadThree: async () => harness.three,
+        environment: harness.environment,
+        autoStart: true,
+        fallback: {
+          alt: `${failAt} fallback`,
+          explanation: "부분 초기화를 정리한 뒤 정적 설명으로 전환했습니다.",
+        },
+      });
+
+      assert.equal(shell.kind, "fallback");
+      assert.equal(harness.documentRef.listenerCount("visibilitychange"), 0);
+      assert.equal(harness.motionQuery.listenerCount(), 0);
+      assert.equal(harness.pendingFrames.size, 0);
+      assert.ok(walk(harness.container).some((node) => node.className === "three-d-fallback"));
+
+      const renderer = harness.calls.renderers[0];
+      if (renderer) {
+        assert.equal(renderer.disposeCount, 1, `${failAt}: renderer dispose`);
+        assert.equal(renderer.forceContextLossCount, 1, `${failAt}: renderer context loss`);
+      }
+      assert.ok(
+        harness.calls.resizeObservers.every((observer) => observer.disconnectCount === 1),
+        `${failAt}: resize observer rollback`,
+      );
+      assert.ok(
+        harness.calls.intersectionObservers.every((observer) => observer.disconnectCount === 1),
+        `${failAt}: intersection observer rollback`,
+      );
+    });
+  }
+});
+
+test("late initialization failure unwinds observers, listeners, DOM, scene, then renderer", async () => {
+  const { createSceneShell } = await import("../app/labs/three-d/scene-shell.js");
+  const harness = createLifecycleHarness({ failAt: "render" });
+
+  const shell = await createSceneShell(harness.container, {
+    loadThree: async () => harness.three,
+    environment: harness.environment,
+    fallback: {
+      alt: "렌더 실패 fallback",
+      explanation: "모든 부분 자원을 해제한 뒤 정적 설명으로 전환했습니다.",
+    },
+  });
+
+  assert.equal(shell.kind, "fallback");
+  const events = harness.calls.events;
+  const indexOfPrefix = (prefix) => events.findIndex((event) => event.startsWith(prefix));
+  const intersection = indexOfPrefix("intersection-disconnect");
+  const resize = indexOfPrefix("resize-disconnect");
+  const listener = indexOfPrefix("listener-remove");
+  const root = indexOfPrefix("root-remove");
+  const texture = indexOfPrefix("texture-dispose");
+  const renderer = indexOfPrefix("renderer-dispose");
+
+  for (const [name, index] of Object.entries({
+    intersection,
+    resize,
+    listener,
+    root,
+    texture,
+    renderer,
+  })) {
+    assert.notEqual(index, -1, `${name} cleanup missing: ${events.join(", ")}`);
+  }
+  assert.ok(intersection < resize, events.join(", "));
+  assert.ok(resize < listener, events.join(", "));
+  assert.ok(listener < root, events.join(", "));
+  assert.ok(root < texture, events.join(", "));
+  assert.ok(texture < renderer, events.join(", "));
+});
+
+test("animation lifecycle responds deterministically to visibility, intersection, motion, and resize", async () => {
+  const { createSceneShell } = await import("../app/labs/three-d/scene-shell.js");
+  const harness = createLifecycleHarness();
+  const shell = await createSceneShell(harness.container, {
+    loadThree: async () => harness.three,
+    environment: harness.environment,
+    autoStart: true,
+  });
+  const renderer = harness.calls.renderers[0];
+  const resizeObserver = harness.calls.resizeObservers[0];
+  const intersectionObserver = harness.calls.intersectionObservers[0];
+  const viewport = walk(harness.container).find((node) => node.className === "three-d-viewport");
+
+  assert.equal(shell.kind, "three-d");
+  assert.equal(harness.pendingFrames.size, 1);
+  assert.equal(harness.documentRef.listenerCount("visibilitychange"), 1);
+  assert.equal(harness.motionQuery.listenerCount(), 1);
+
+  harness.documentRef.hidden = true;
+  harness.documentRef.dispatch("visibilitychange");
+  assert.equal(harness.pendingFrames.size, 0);
+
+  harness.documentRef.hidden = false;
+  harness.documentRef.dispatch("visibilitychange");
+  assert.equal(harness.pendingFrames.size, 1);
+
+  intersectionObserver.trigger(false);
+  assert.equal(harness.pendingFrames.size, 0);
+  intersectionObserver.trigger(true);
+  assert.equal(harness.pendingFrames.size, 1);
+
+  harness.motionQuery.trigger(true);
+  assert.equal(harness.pendingFrames.size, 0);
+  harness.motionQuery.trigger(false);
+  assert.equal(harness.pendingFrames.size, 1);
+
+  viewport.clientWidth = 800;
+  viewport.clientHeight = 400;
+  resizeObserver.trigger();
+  assert.deepEqual(renderer.sizes.at(-1), [800, 400]);
+  assert.equal(shell.camera.aspect, 2);
+
+  shell.dispose();
+  assert.equal(harness.pendingFrames.size, 0);
+  assert.equal(resizeObserver.disconnectCount, 1);
+  assert.equal(intersectionObserver.disconnectCount, 1);
+  assert.equal(harness.documentRef.listenerCount("visibilitychange"), 0);
+  assert.equal(harness.motionQuery.listenerCount(), 0);
+});
+
+test("scene lifecycle stays isolated across multiple instances", async () => {
+  const { createSceneShell } = await import("../app/labs/three-d/scene-shell.js");
+  const harness = createLifecycleHarness();
+  const secondContainer = new FakeNode("div", harness.documentRef);
+  const options = {
+    loadThree: async () => harness.three,
+    environment: harness.environment,
+    autoStart: true,
+  };
+
+  const first = await createSceneShell(harness.container, options);
+  const second = await createSceneShell(secondContainer, options);
+  const firstDescription = walk(harness.container)
+    .find((node) => node.className === "three-d-description");
+  const secondDescription = walk(secondContainer)
+    .find((node) => node.className === "three-d-description");
+
+  assert.match(firstDescription.getAttribute("id"), /^three-d-description-\d+$/);
+  assert.match(secondDescription.getAttribute("id"), /^three-d-description-\d+$/);
+  assert.notEqual(firstDescription.getAttribute("id"), secondDescription.getAttribute("id"));
+  assert.equal(harness.documentRef.listenerCount("visibilitychange"), 2);
+  assert.equal(harness.pendingFrames.size, 2);
+
+  first.dispose();
+  assert.equal(harness.calls.renderers[0].disposeCount, 1);
+  assert.equal(harness.calls.renderers[1].disposeCount, 0);
+  assert.equal(harness.documentRef.listenerCount("visibilitychange"), 1);
+  assert.equal(harness.pendingFrames.size, 1);
+
+  second.controls.rotateBy(0.1);
+  assert.ok(harness.calls.renderers[1].renderCount > 1);
+  second.dispose();
+  assert.equal(harness.documentRef.listenerCount("visibilitychange"), 0);
+  assert.equal(harness.pendingFrames.size, 0);
 });
 
 test("dispose releases scene resources and every lifecycle subscription", async () => {
@@ -331,4 +831,17 @@ test("3d styles stay bright and expose focus, mobile, and reduced-motion states"
   assert.match(css, /@media\s*\(max-width:\s*520px\)/);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   assert.doesNotMatch(css, /#[0-3][0-9a-f]{5}|neon|glow|scanline|repeating-linear-gradient/i);
+});
+
+test("print hides 3d interaction chrome while preserving static explanations", async () => {
+  const css = await readFile(new URL("../styles/print.css", import.meta.url), "utf8");
+  const source = await readFile(new URL("../app/labs/three-d/scene-shell.js", import.meta.url), "utf8");
+
+  assert.match(
+    css,
+    /\.global-bar,[\s\S]*?\.three-d-controls[\s\S]*?\{[^}]*display:\s*none\s*!important;/,
+  );
+  assert.doesNotMatch(css, /\.three-d-fallback\s*\{[^}]*display:\s*none/s);
+  assert.doesNotMatch(css, /\.three-d-description\s*\{[^}]*display:\s*none/s);
+  assert.doesNotMatch(source, /Math\.random/);
 });
