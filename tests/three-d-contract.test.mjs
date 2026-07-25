@@ -845,3 +845,307 @@ test("print hides 3d interaction chrome while preserving static explanations", a
   assert.doesNotMatch(css, /\.three-d-description\s*\{[^}]*display:\s*none/s);
   assert.doesNotMatch(source, /Math\.random/);
 });
+
+test("pcb stack exposes named learning primitives with explicit units, colors, and roles", async () => {
+  const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
+  const stack = createPcbStack({ splitPlane: false, viaTransition: false });
+
+  assert.equal(stack.kind, "pcb-stack");
+  assert.match(`${stack.modelKind} ${stack.label}`, /정성적 학습 모델/);
+  assert.equal(stack.unit, "m");
+  assert.deepEqual(
+    [stack.trace.role, stack.dielectric.role, stack.referencePlane.role],
+    ["signal-trace", "dielectric", "reference-plane"],
+  );
+  for (const primitive of [stack.trace, stack.dielectric, stack.referencePlane]) {
+    assert.equal(primitive.unit, "m");
+    assert.match(primitive.color, /^#[0-9a-f]{6}$/i);
+    assert.equal(primitive.geometry.kind, "box");
+    assert.equal(primitive.geometry.center.length, 3);
+    assert.equal(primitive.geometry.size.length, 3);
+    assert.ok(primitive.geometry.size.every((value) => Number.isFinite(value) && value > 0));
+  }
+  assert.equal(stack.splitPlane, null);
+  assert.equal(stack.viaTransition, null);
+});
+
+test("pcb stack adds explicit split-plane and via-transition groups only when requested", async () => {
+  const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
+  const stack = createPcbStack({ splitPlane: true, viaTransition: true });
+
+  assert.equal(stack.referencePlane.enabled, false);
+  assert.equal(stack.splitPlane.role, "reference-plane-discontinuity");
+  assert.equal(stack.splitPlane.unit, "m");
+  assert.equal(stack.splitPlane.gap.axis, "x");
+  assert.ok(stack.splitPlane.gap.value > 0);
+  assert.deepEqual(
+    stack.splitPlane.children.map((part) => part.role),
+    ["reference-plane-left", "reference-plane-right"],
+  );
+  assert.ok(stack.splitPlane.children.every((part) => part.unit === "m"));
+
+  assert.equal(stack.viaTransition.role, "signal-via-transition");
+  assert.equal(stack.viaTransition.unit, "m");
+  assert.deepEqual(
+    stack.viaTransition.children.map((part) => part.role),
+    ["signal-via-barrel", "signal-via-top-pad", "signal-via-bottom-pad"],
+  );
+  assert.ok(stack.viaTransition.children.every((part) => /^#[0-9a-f]{6}$/i.test(part.color)));
+  assert.ok(stack.viaTransition.children.every((part) => part.unit === "m"));
+});
+
+test("field primitives distinguish electric paths from magnetic right-hand-rule loops", async () => {
+  const { createFieldLoops } = await import("../app/labs/three-d/field-lines.js");
+  const dimensions = {
+    lengthM: 0.02,
+    widthM: 0.012,
+    heightM: 0.0016,
+    samples: 24,
+  };
+  const electric = createFieldLoops({ kind: "E", count: 3, dimensions });
+  const magnetic = createFieldLoops({ kind: "H", count: 3, dimensions });
+
+  assert.match(`${electric.modelKind} ${electric.label}`, /정성적 학습 모델/);
+  assert.equal(electric.fieldKind, "E");
+  assert.equal(electric.lines.length, 3);
+  assert.equal(electric.direction.from, "signal-trace");
+  assert.equal(electric.direction.to, "reference-plane");
+  assert.equal(electric.lineStyle.pattern, "solid");
+  assert.match(electric.legend.description, /신호 도체.*기준면/);
+  assert.ok(electric.lines.every((line) => line.closed === false));
+  assert.ok(electric.lines.every((line) => line.points.at(0).y > line.points.at(-1).y));
+
+  assert.equal(magnetic.fieldKind, "H");
+  assert.equal(magnetic.lines.length, 3);
+  assert.equal(magnetic.direction.rule, "right-hand");
+  assert.equal(magnetic.direction.currentAxis, "+x");
+  assert.equal(magnetic.lineStyle.pattern, "dashed");
+  assert.notEqual(magnetic.lineStyle.color, electric.lineStyle.color);
+  assert.match(magnetic.legend.description, /오른손/);
+  assert.ok(magnetic.lines.every((line) => line.closed === true));
+  assert.ok(magnetic.lines.every((line) => (
+    line.points.at(0).x === line.points.at(-1).x
+    && line.points.at(0).y === line.points.at(-1).y
+    && line.points.at(0).z === line.points.at(-1).z
+  )));
+});
+
+test("return-current profile is normalized, symmetric, finite, and narrows with frequency", async () => {
+  const { createReturnCurrentProfile } = await import("../app/labs/three-d/field-lines.js");
+  const low = createReturnCurrentProfile({
+    frequencyHz: 1e6,
+    widthM: 1e-3,
+    sampleCount: 41,
+  });
+  const high = createReturnCurrentProfile({
+    frequencyHz: 1e9,
+    widthM: 1e-3,
+    sampleCount: 41,
+  });
+
+  for (const profile of [low, high]) {
+    assert.equal(profile.modelKind, "정성적 학습 모델");
+    assert.match(profile.label, /정성적 학습 모델/);
+    assert.equal(profile.unit.position, "m");
+    assert.equal(profile.unit.frequency, "Hz");
+    assert.ok(Math.abs(
+      profile.points.reduce((sum, pointValue) => sum + pointValue.weight, 0) - 1,
+    ) < 1e-12);
+    assert.ok(profile.points.every(({ positionM, weight }) => (
+      Number.isFinite(positionM) && Number.isFinite(weight) && weight >= 0
+    )));
+    for (let index = 0; index < profile.points.length; index += 1) {
+      const mirror = profile.points.at(-(index + 1));
+      assert.ok(Math.abs(profile.points[index].positionM + mirror.positionM) < 1e-15);
+      assert.ok(Math.abs(profile.points[index].weight - mirror.weight) < 1e-15);
+    }
+  }
+  assert.ok(high.spread < low.spread);
+  assert.equal(high.points.length, low.points.length);
+});
+
+test("pcb stack rejects non-boolean topology flags with stable errors", async () => {
+  const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
+
+  assert.throws(
+    () => createPcbStack(null),
+    { name: "TypeError", message: "createPcbStack options must be an object" },
+  );
+  assert.throws(
+    () => createPcbStack({ splitPlane: "yes" }),
+    { name: "TypeError", message: "splitPlane must be a boolean" },
+  );
+  assert.throws(
+    () => createPcbStack({ viaTransition: 1 }),
+    { name: "TypeError", message: "viaTransition must be a boolean" },
+  );
+});
+
+test("field loop inputs are bounded and reject unsupported field kinds and dimensions", async () => {
+  const { createFieldLoops } = await import("../app/labs/three-d/field-lines.js");
+  const dimensions = {
+    lengthM: 0.02,
+    widthM: 0.012,
+    heightM: 0.0016,
+    samples: 24,
+  };
+
+  assert.throws(
+    () => createFieldLoops({ kind: "B", count: 3, dimensions }),
+    { name: "TypeError", message: 'kind must be either "E" or "H"' },
+  );
+  for (const count of [0, 2.5, 65, Number.NaN]) {
+    assert.throws(
+      () => createFieldLoops({ kind: "E", count, dimensions }),
+      { name: "TypeError", message: "count must be an integer from 1 to 64" },
+    );
+  }
+  for (const [field, value] of [
+    ["lengthM", 0],
+    ["widthM", -1],
+    ["heightM", Number.POSITIVE_INFINITY],
+  ]) {
+    assert.throws(
+      () => createFieldLoops({
+        kind: "H",
+        count: 3,
+        dimensions: { ...dimensions, [field]: value },
+      }),
+      { name: "TypeError", message: `${field} must be a positive finite number` },
+    );
+  }
+  for (const samples of [7, 24.5, 257]) {
+    assert.throws(
+      () => createFieldLoops({
+        kind: "H",
+        count: 3,
+        dimensions: { ...dimensions, samples },
+      }),
+      { name: "TypeError", message: "samples must be an integer from 8 to 256" },
+    );
+  }
+});
+
+test("return-current inputs reject non-physical and unsafe sampling values", async () => {
+  const { createReturnCurrentProfile } = await import("../app/labs/three-d/field-lines.js");
+
+  for (const frequencyHz of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(
+      () => createReturnCurrentProfile({ frequencyHz, widthM: 1e-3 }),
+      { name: "TypeError", message: "frequencyHz must be a positive finite number" },
+    );
+  }
+  for (const widthM of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(
+      () => createReturnCurrentProfile({ frequencyHz: 1e6, widthM }),
+      { name: "TypeError", message: "widthM must be a positive finite number" },
+    );
+  }
+  for (const sampleCount of [2, 4, 40.5, 403]) {
+    assert.throws(
+      () => createReturnCurrentProfile({ frequencyHz: 1e6, widthM: 1e-3, sampleCount }),
+      { name: "TypeError", message: "sampleCount must be an odd integer from 3 to 401" },
+    );
+  }
+});
+
+test("learning geometry is deterministic, deeply immutable, and independent per call", async () => {
+  const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
+  const {
+    createFieldLoops,
+    createReturnCurrentProfile,
+  } = await import("../app/labs/three-d/field-lines.js");
+  const dimensions = {
+    lengthM: 0.02,
+    widthM: 0.012,
+    heightM: 0.0016,
+    samples: 24,
+  };
+
+  const firstStack = createPcbStack({ splitPlane: true, viaTransition: true });
+  const secondStack = createPcbStack({ splitPlane: true, viaTransition: true });
+  assert.deepEqual(firstStack, secondStack);
+  assert.notStrictEqual(firstStack, secondStack);
+  assert.notStrictEqual(firstStack.trace.geometry.center, secondStack.trace.geometry.center);
+  assert.ok(Object.isFrozen(firstStack));
+  assert.ok(Object.isFrozen(firstStack.trace.geometry.center));
+  assert.ok(Object.isFrozen(firstStack.splitPlane.children));
+  assert.throws(() => {
+    firstStack.trace.geometry.center[0] = 99;
+  }, TypeError);
+
+  const firstLoops = createFieldLoops({ kind: "H", count: 4, dimensions });
+  const secondLoops = createFieldLoops({ kind: "H", count: 4, dimensions });
+  assert.deepEqual(firstLoops, secondLoops);
+  assert.notStrictEqual(firstLoops.lines, secondLoops.lines);
+  assert.ok(Object.isFrozen(firstLoops.lines));
+  assert.ok(Object.isFrozen(firstLoops.lines[0].points[0]));
+  assert.throws(() => {
+    firstLoops.lines[0].points[0].x = 99;
+  }, TypeError);
+
+  const firstProfile = createReturnCurrentProfile({
+    frequencyHz: 100e6,
+    widthM: 1e-3,
+  });
+  const secondProfile = createReturnCurrentProfile({
+    frequencyHz: 100e6,
+    widthM: 1e-3,
+  });
+  assert.deepEqual(firstProfile, secondProfile);
+  assert.notStrictEqual(firstProfile.points, secondProfile.points);
+  assert.ok(Object.isFrozen(firstProfile.points));
+  assert.ok(Object.isFrozen(firstProfile.points[0]));
+  assert.throws(() => {
+    firstProfile.points[0].weight = 0;
+  }, TypeError);
+});
+
+test("return-current profile remains finite across accepted finite numeric extremes", async () => {
+  const { createReturnCurrentProfile } = await import("../app/labs/three-d/field-lines.js");
+
+  for (const widthM of [Number.MIN_VALUE, Number.MAX_VALUE]) {
+    const profile = createReturnCurrentProfile({
+      frequencyHz: Number.MAX_VALUE,
+      widthM,
+      sampleCount: 3,
+    });
+    assert.ok(Number.isFinite(profile.spread));
+    assert.ok(profile.points.every(({ positionM, weight }) => (
+      Number.isFinite(positionM) && Number.isFinite(weight)
+    )));
+    assert.ok(Math.abs(
+      profile.points.reduce((sum, entry) => sum + entry.weight, 0) - 1,
+    ) < 1e-12);
+  }
+});
+
+test("geometry metadata states coordinate and excitation assumptions without solver claims", async () => {
+  const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
+  const { createFieldLoops } = await import("../app/labs/three-d/field-lines.js");
+  const stack = createPcbStack();
+  const dimensions = {
+    lengthM: 0.02,
+    widthM: 0.012,
+    heightM: 0.0016,
+    samples: 24,
+  };
+  const electric = createFieldLoops({ kind: "E", count: 2, dimensions });
+  const magnetic = createFieldLoops({ kind: "H", count: 2, dimensions });
+
+  assert.equal(stack.coordinateSystem.x, "signal-propagation");
+  assert.equal(stack.coordinateSystem.y, "stack-height");
+  assert.equal(stack.coordinateSystem.z, "transverse-width");
+  assert.equal(stack.dimensions.unit, "m");
+  assert.equal(stack.dimensions.length, 0.04);
+  for (const model of [stack, electric, magnetic]) {
+    assert.match(model.disclaimer, /정성적 학습 모델/);
+    assert.match(model.disclaimer, /정량 해석.*아닙니다/);
+  }
+  assert.equal(
+    electric.direction.assumption,
+    "signal-trace-positive-relative-to-reference",
+  );
+  assert.equal(magnetic.direction.assumption, "conventional-current-flows-along-+x");
+  assert.equal(magnetic.direction.sense, "positive-rotation-about-x");
+});
