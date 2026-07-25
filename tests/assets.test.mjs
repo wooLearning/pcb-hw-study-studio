@@ -33,3 +33,10 @@ test("three.js runtime and license are vendored for offline labs", async () => {
   const license = await readFile(new URL("../vendor/LICENSE.three.txt", import.meta.url), "utf8");
   assert.match(license, /MIT License/);
 });
+
+test("vendored three.js module loads the pinned runtime revision", async () => {
+  const moduleUrl = new URL("../vendor/three.module.min.js", import.meta.url);
+  moduleUrl.searchParams.set("asset-test", `${process.pid}-${Date.now()}`);
+  const three = await import(moduleUrl.href);
+  assert.equal(three.REVISION, "185");
+});
