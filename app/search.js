@@ -1,4 +1,7 @@
+import { segmentsToText } from "./render/segments.js";
+
 const normalize = (value) => String(value ?? "").toLocaleLowerCase("ko-KR").replace(/\s+/g, " ").trim();
+const blockText = (block) => block.segments?.length ? segmentsToText(block.segments) : block.body;
 
 export function buildSearchIndex(lessons) {
   return lessons.map((lesson) => ({
@@ -7,7 +10,7 @@ export function buildSearchIndex(lessons) {
     searchTags: normalize((lesson.tags ?? []).join(" ")),
     searchBody: normalize([
       lesson.summary,
-      ...(lesson.blocks ?? []).flatMap((block) => [block.title, block.body]),
+      ...(lesson.blocks ?? []).flatMap((block) => [block.title, blockText(block)]),
     ].join(" ")),
   }));
 }

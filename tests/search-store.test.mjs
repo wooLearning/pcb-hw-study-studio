@@ -15,6 +15,27 @@ test("search ranks exact title and Korean body matches", () => {
   assert.deepEqual(searchLessons(index, "없는용어"), []);
 });
 
+test("search indexes visible segment text instead of hidden legacy body text", () => {
+  const index = buildSearchIndex([{
+    id: "segment-search",
+    title: "구조화 검색",
+    summary: "본문 검색 계약",
+    tags: [],
+    blocks: [{
+      title: "원리",
+      body: "숨겨진레거시본문",
+      segments: [
+        { kind: "paragraph", text: "보이는세그먼트본문" },
+        { kind: "equation", expression: "V = IR", label: "옴의 법칙" },
+      ],
+    }],
+  }]);
+
+  assert.equal(searchLessons(index, "보이는세그먼트본문")[0].id, "segment-search");
+  assert.equal(searchLessons(index, "옴의 법칙")[0].id, "segment-search");
+  assert.deepEqual(searchLessons(index, "숨겨진레거시본문"), []);
+});
+
 test("study store persists completion, bookmarks and theme", () => {
   const storage = createMemoryStorage();
   const store = createStudyStore(storage);

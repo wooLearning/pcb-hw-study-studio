@@ -1,6 +1,9 @@
 import { escapeHtml } from "../utils.js";
 import { lessonRouteHref } from "../router.js";
 import { renderBlock } from "./blocks.js";
+import { segmentsToText } from "./segments.js";
+
+const blockText = (block) => block.segments?.length ? segmentsToText(block.segments) : block.body;
 
 export function renderLesson(lesson, context) {
   const tags = (lesson.tags ?? []).map((tag) => `<span>${escapeHtml(tag)}</span>`).join("");
@@ -38,7 +41,7 @@ export function renderLesson(lesson, context) {
 export function renderToolPage(id, lessons) {
   const title = id === "glossary" ? "핵심 용어 사전" : id === "references" ? "검증 출처와 더 읽을 거리" : "공식 포켓북";
   const body = id === "formulas"
-    ? lessons.flatMap((lesson) => lesson.blocks.filter((block) => block.type === "formula").map((block) => `<li><a href="${escapeHtml(lessonRouteHref(lesson.id))}"><strong>${escapeHtml(lesson.title)}</strong><span>${escapeHtml(block.body)}</span></a></li>`)).join("")
+    ? lessons.flatMap((lesson) => lesson.blocks.filter((block) => block.type === "formula").map((block) => `<li><a href="${escapeHtml(lessonRouteHref(lesson.id))}"><strong>${escapeHtml(lesson.title)}</strong><span>${escapeHtml(blockText(block))}</span></a></li>`)).join("")
     : id === "glossary"
       ? lessons.flatMap((lesson) => (lesson.tags ?? []).map((tag) => ({ tag, lesson }))).sort((a, b) => a.tag.localeCompare(b.tag, "ko")).map(({ tag, lesson }) => `<li><a href="${escapeHtml(lessonRouteHref(lesson.id))}"><strong>${escapeHtml(tag)}</strong><span>${escapeHtml(lesson.title)} — ${escapeHtml(lesson.summary)}</span></a></li>`).join("")
       : `<li><div><strong>공식·1차 자료 중심</strong><span>핵심 정의와 측정법은 표준기관, 원 규격, 계측기·반도체 제조사의 원리 문서로 교차 확인했습니다. 실제 제품 설계에서는 해당 부품의 최신 데이터시트와 적용 표준이 우선합니다.</span></div></li>

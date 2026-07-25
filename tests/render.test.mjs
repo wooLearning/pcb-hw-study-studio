@@ -125,3 +125,21 @@ test("tool indexes encode linked lesson ids as route segments", () => {
 
   assert.match(html, /href="#\/lesson\/%EA%B3%B5%EC%8B%9D%20%2F%25"/);
 });
+
+test("formula pocketbook renders visible segment text instead of hidden legacy body", () => {
+  const html = renderToolPage("formulas", [{
+    id: "visible-formula",
+    title: "구조화 공식",
+    blocks: [{
+      type: "formula",
+      body: "숨겨진 레거시 공식",
+      segments: [
+        { kind: "equation", expression: "P = VI", label: "전력 공식" },
+        { kind: "note", text: "부호를 확인한다." },
+      ],
+    }],
+  }]);
+
+  assert.match(html, /P = VI 전력 공식 참고 부호를 확인한다\./);
+  assert.doesNotMatch(html, /숨겨진 레거시 공식/);
+});
