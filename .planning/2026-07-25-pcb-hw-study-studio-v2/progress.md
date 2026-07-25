@@ -15,3 +15,4 @@
 - NXP I²C 규격, Tektronix 프로브/안전 문서, TI PDN 자료로 핵심 수식과 계측 문구를 교차 확인했다.
 - 공개 저장소 `wooLearning/pcb-hw-study-studio`를 생성하고 GitHub Actions Pages 배포를 성공시켰다.
 - 실제 `github.io` 주소에서 12개 Part, 61개 Lesson, 이미지 로드, 콘솔 오류 없음과 해시 라우팅을 재확인했다.
+- 인앱 ChatGPT 심층 감수 결과에 따라 전송선 경험칙, I²C 수동 풀업 RC 조건, ENBW 기반 백색잡음, 열 특성화 계수 Ψ의 적용 조건을 더 엄밀하게 보완했다.

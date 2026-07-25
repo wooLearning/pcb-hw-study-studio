@@ -45,6 +45,7 @@ export function renderToolPage(id, lessons) {
          <li><a href="https://www.nxp.com/docs/en/user-guide/UM10204.pdf" target="_blank" rel="noreferrer"><strong>NXP UM10204</strong><span>I²C 전기·타이밍 규격과 0.8473·RC 상승시간 유도</span></a></li>
          <li><a href="https://www.tek.com/en/documents/whitepaper/abcs-probes-primer" target="_blank" rel="noreferrer"><strong>Tektronix — ABCs of Probes</strong><span>대역폭·상승시간·프로브 부하·보호접지 안전</span></a></li>
          <li><a href="https://www.ti.com/lit/an/sprace6/sprace6.pdf" target="_blank" rel="noreferrer"><strong>Texas Instruments — Dynamic Analysis of PCB PDN</strong><span>목표 임피던스, ESR·ESL, 디커플링 배치</span></a></li>
+         <li><a href="https://www.ti.com/lit/pdf/spra953" target="_blank" rel="noreferrer"><strong>Texas Instruments — Semiconductor Thermal Metrics</strong><span>θJA와 ΨJT·ΨJB의 올바른 해석</span></a></li>
          <li><a href="https://www.iec.ch/emc" target="_blank" rel="noreferrer"><strong>IEC — EMC</strong><span>전자파 적합성 표준 체계의 출발점</span></a></li>`;
   return `<article class="tool-page"><header><p class="lesson-kicker">REFERENCE DECK</p><h1>${title}</h1><p>공부 중 빠르게 돌아오기 위한 압축 인덱스입니다. 항목을 누르면 원리 설명 Lesson으로 이동합니다.</p></header><ul>${body}</ul></article>`;
 }
