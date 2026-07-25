@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="회로이론부터 PCB, SI/PI, EMC, 계측과 보드 검증까지 원리로 연결하는 학습 가이드">
+    <meta name="theme-color" content="#0a5c62">
+    <title>PCB HW Study Guide</title>
+    <link rel="stylesheet" href="styles/tokens.css">
+    <link rel="stylesheet" href="styles/layout.css">
+    <link rel="stylesheet" href="styles/components.css">
+    <script type="module" src="scripts/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#chapter-view">본문으로 건너뛰기</a>
+
+    <header class="topbar">
+      <button class="icon-button mobile-only" id="nav-toggle" type="button" aria-controls="study-nav" aria-expanded="false" aria-label="목차 열기">
+        <span aria-hidden="true">☰</span>
+      </button>
+      <a class="brand" href="#learning-map" aria-label="PCB HW Study Guide 처음으로">
+        <span class="brand-mark" aria-hidden="true">HW</span>
+        <span>
+          <strong>PCB HW Study Guide</strong>
+          <small>회로에서 검증까지, 원리로 연결하기</small>
+        </span>
+      </a>
+      <div class="topbar-actions">
+        <button class="search-trigger" id="search-open" type="button" aria-haspopup="dialog">
+          <span aria-hidden="true">⌕</span>
+          <span>개념 검색</span>
+          <kbd>/</kbd>
+        </button>
+        <button class="icon-button" id="theme-toggle" type="button" aria-label="다크 테마로 전환">
+          <span aria-hidden="true">◐</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="progress-line" aria-hidden="true">
+      <span id="reading-progress"></span>
+    </div>
+
+    <div class="app-shell">
+      <nav class="study-nav" id="study-nav" aria-label="학습 목차">
+        <div class="nav-intro">
+          <span class="overline">LEARNING PATH</span>
+          <strong>기초에서 측정까지</strong>
+          <p>공식보다 현상을 먼저 보고, PCB 위에서 다시 연결합니다.</p>
+        </div>
+        <div class="nav-progress">
+          <div>
+            <span>학습 진행률</span>
+            <strong id="progress-label">0%</strong>
+          </div>
+          <div class="progress-track"><span id="progress-bar"></span></div>
+        </div>
+        <div id="nav-tree"></div>
+        <footer class="nav-footer">
+          <a href="#formula-sheet">공식 치트시트</a>
+          <a href="#glossary">용어집</a>
+        </footer>
+      </nav>
+
+      <main id="chapter-view" tabindex="-1">
+        <div class="loading-state" role="status">
+          <span class="loader" aria-hidden="true"></span>
+          학습 콘텐츠를 준비하고 있습니다.
+        </div>
+      </main>
+
+      <aside class="page-rail" aria-label="현재 장의 보조 정보">
+        <section>
+          <span class="overline">ON THIS PAGE</span>
+          <nav id="page-toc" aria-label="현재 페이지 목차"></nav>
+        </section>
+        <section class="rail-card">
+          <span class="rail-icon" aria-hidden="true">φ</span>
+          <strong>공식은 조건과 함께</strong>
+          <p>기호, 단위, 적용 범위를 한 세트로 읽으세요.</p>
+        </section>
+        <section class="rail-card rail-card-accent">
+          <span class="overline">STUDY NOTE</span>
+          <p id="study-note">파형을 외우기 전에 전류가 닫히는 경로부터 그려보세요.</p>
+        </section>
+      </aside>
+    </div>
+
+    <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+
+    <dialog class="search-dialog" id="search-dialog" aria-labelledby="search-title">
+      <form method="dialog" class="search-header">
+        <label id="search-title" for="search-input">
+          <span aria-hidden="true">⌕</span>
+          <span class="sr-only">개념 검색</span>
+        </label>
+        <input id="search-input" type="search" autocomplete="off" placeholder="예: 리턴 패스, return path, 반사계수">
+        <button class="key-button" type="submit" aria-label="검색 닫기">ESC</button>
+      </form>
+      <div class="search-hint" id="search-hint">장 제목, 핵심 개념, 영문 용어를 검색할 수 있습니다.</div>
+      <div class="search-results" id="search-results" aria-live="polite"></div>
+    </dialog>
+
+    <div class="sr-only" id="route-status" aria-live="polite"></div>
+    <noscript>이 학습 가이드는 장 탐색과 검색을 위해 JavaScript가 필요합니다.</noscript>
+  </body>
+</html>
