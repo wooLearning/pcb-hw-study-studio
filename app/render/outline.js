@@ -10,20 +10,30 @@ function sanitizeSectionId(value) {
 export function renderPageOutline(sections, activeId) {
   if (!Array.isArray(sections)) return "";
 
+  const usedIds = new Set();
   const safeSections = sections
     .filter((section) => section && typeof section === "object")
     .map((section) => ({
-      id: sanitizeSectionId(section.id),
+      baseId: sanitizeSectionId(section.id),
       title: String(section.title ?? ""),
     }))
-    .filter((section) => section.id);
+    .filter((section) => section.baseId)
+    .map((section) => {
+      let id = section.baseId;
+      let suffix = 2;
+      while (usedIds.has(id)) {
+        id = `${section.baseId}-${suffix}`;
+        suffix += 1;
+      }
+      usedIds.add(id);
+      return { id, title: section.title };
+    });
 
   if (!safeSections.length) return "";
 
   const requestedActiveId = sanitizeSectionId(activeId);
-  const currentId = safeSections.some(({ id }) => id === requestedActiveId)
-    ? requestedActiveId
-    : safeSections[0].id;
+  const currentId = safeSections.find(({ id }) => id === requestedActiveId)?.id
+    ?? safeSections[0].id;
 
   return `<div class="page-outline__inner">
     <strong>이 페이지에서</strong>

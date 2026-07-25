@@ -48,6 +48,22 @@ test("outline marks exactly one current location and falls back to the first lin
   assert.match(fallback, /href="#section-one" aria-current="location"/);
 });
 
+test("outline deduplicates colliding safe ids and marks only one current item", () => {
+  const html = renderPageOutline([
+    { id: "section-a b", title: "첫 번째 제목" },
+    { id: "section-a@b", title: "두 번째 제목" },
+    { id: "section-a-b", title: "세 번째 제목" },
+  ], "section-a-b");
+  const hrefs = [...html.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
+
+  assert.deepEqual(hrefs, ["section-a-b", "section-a-b-2", "section-a-b-3"]);
+  assert.equal(new Set(hrefs).size, 3);
+  assert.equal((html.match(/aria-current="location"/g) ?? []).length, 1);
+  assert.match(html, /첫 번째 제목/);
+  assert.match(html, /두 번째 제목/);
+  assert.match(html, /세 번째 제목/);
+});
+
 test("active outline updates leave exactly one current link", () => {
   const links = ["section-one", "section-two"].map((id) => ({
     hash: `#${id}`,
