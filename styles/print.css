@@ -1,9 +1,197 @@
-@page { margin: 16mm; size: A4; }
-* { color: #111 !important; background: #fff !important; box-shadow: none !important; }
-.instrument-bar, .course-rail, .lab-dock, .lab-invitation, .completion-card, .lesson-nav, .drawer-shade { display: none !important; }
-.studio-shell { display: block; padding: 0; }
-#lesson-stage { display: block; background: #fff; }
-.lesson-page, .tool-page { width: 100%; padding: 0; }
-.lesson-hero h1 { font-size: 28pt; }
-.lesson-block { break-inside: avoid; border: 1px solid #bbb; }
-.lesson-figure { break-inside: avoid; }
+@page {
+  size: A4;
+  margin: 16mm;
+}
+
+html,
+body {
+  min-width: 0;
+  background: #fff !important;
+  color: #000 !important;
+  font-family: Arial, "Noto Sans KR", sans-serif;
+  font-size: 11pt;
+  line-height: 1.65;
+}
+
+*,
+*::before,
+*::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+.global-bar,
+.instrument-bar,
+.course-rail,
+.page-outline,
+.rail-tools,
+.lab-dock,
+.lab-invitation,
+.completion-card,
+.lesson-nav,
+.drawer-shade,
+.lab-controls,
+.lab-readout {
+  display: none !important;
+}
+
+.reader-shell,
+.studio-shell,
+#lesson-stage {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  background: #fff !important;
+}
+
+.lesson-page,
+.tool-page {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.lesson-hero {
+  padding-bottom: 18pt;
+  border-bottom: 1px solid #aaa;
+}
+
+.lesson-path,
+.lesson-kicker,
+.lesson-summary,
+.lesson-block,
+.block-body,
+.tool-page {
+  color: #000 !important;
+}
+
+.lesson-hero h1,
+.tool-page h1 {
+  max-width: none;
+  color: #000 !important;
+  font-size: 26pt;
+  line-height: 1.2;
+}
+
+.lesson-summary,
+.block-body > p,
+.tool-page > header p:last-child {
+  color: #111 !important;
+  font-size: 11pt;
+  line-height: 1.7;
+}
+
+.lesson-tags span {
+  border-color: #aaa;
+  background: #fff !important;
+  color: #222 !important;
+}
+
+.lesson-block {
+  padding: 18pt 0;
+  border-top: 1px solid #bbb;
+  background: #fff !important;
+  break-inside: auto;
+}
+
+.lesson-block header,
+.lesson-block h2 {
+  break-after: avoid;
+}
+
+.lesson-block h2,
+.block-icon,
+.lesson-block li::marker {
+  color: #000 !important;
+}
+
+.block-icon {
+  border-color: #777;
+  background: #fff !important;
+}
+
+.equation,
+.inline-figure,
+.lesson-figure,
+.textbook-note,
+.checklist {
+  break-inside: avoid;
+}
+
+.equation,
+.formula-line,
+.textbook-note,
+.checklist,
+.inline-lab,
+.inline-figure,
+.lesson-figure {
+  border-color: #999 !important;
+  background: #fff !important;
+}
+
+.equation code,
+.formula-line,
+.formula-line code,
+.textbook-note > strong,
+.textbook-note p,
+.lab-note,
+.lab-note strong {
+  color: #000 !important;
+}
+
+.inline-figure img,
+.lesson-figure img {
+  width: auto;
+  max-width: 100%;
+  max-height: 220mm;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.inline-figure figcaption,
+.lesson-figure figcaption,
+.equation figcaption {
+  color: #222 !important;
+}
+
+.inline-lab {
+  break-inside: avoid;
+}
+
+.active-lab {
+  padding: 14pt;
+}
+
+.active-lab > header small,
+.active-lab > header h2,
+.active-lab > header p {
+  color: #000 !important;
+}
+
+.scope-frame {
+  display: none !important;
+}
+
+.lab-note {
+  border-color: #999 !important;
+  background: #fff !important;
+}
+
+.tool-page li > a,
+.tool-page li > div {
+  border-color: #aaa;
+  background: #fff !important;
+  break-inside: avoid;
+}
+
+.tool-page li strong,
+.tool-page li span {
+  color: #000 !important;
+}
+
+.tool-page a[href^="http"]::after {
+  content: " (" attr(href) ")";
+  color: #333;
+  font-size: 8.5pt;
+  overflow-wrap: anywhere;
+}

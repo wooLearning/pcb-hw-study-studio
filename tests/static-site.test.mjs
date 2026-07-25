@@ -173,3 +173,71 @@ test("light tokens cover the approved system and staged CSS compatibility", asyn
     assert.equal(actualTokens.get(name), value, `${name} must match the approved token map`);
   }
 });
+
+test("lesson styles establish the approved long-form reading rhythm", async () => {
+  const css = await readFile(new URL("../styles/lesson.css", import.meta.url), "utf8");
+
+  assert.match(
+    css,
+    /\.lesson-page,\s*\.tool-page\s*\{[^}]*width:\s*min\(var\(--reader\),\s*calc\(100%\s*-\s*64px\)\)/s,
+  );
+  assert.match(
+    css,
+    /\.lesson-summary,\s*\.block-body\s*>\s*p\s*\{[^}]*font-size:\s*clamp\(17px,\s*[^,]+,\s*18px\);[^}]*line-height:\s*1\.8/s,
+  );
+  assert.match(
+    css,
+    /\.lesson-block\s*\{[^}]*display:\s*block;[^}]*padding:\s*34px\s+0;[^}]*border:\s*0;[^}]*border-top:\s*1px\s+solid\s+var\(--line\);[^}]*background:\s*transparent;/s,
+  );
+  assert.doesNotMatch(css, /repeating-linear-gradient/);
+});
+
+test("lesson learning tools use bright grouped surfaces", async () => {
+  const css = await readFile(new URL("../styles/lesson.css", import.meta.url), "utf8");
+
+  assert.match(
+    css,
+    /\.equation\s*\{[^}]*border:\s*1px\s+solid\s+rgba\(0,\s*113,\s*227,\s*\.22\);[^}]*background:\s*#f7fbff;/s,
+  );
+  for (const selector of [String.raw`\.inline-figure`, String.raw`\.textbook-note`, String.raw`\.checklist`, String.raw`\.inline-lab`]) {
+    assert.match(
+      css,
+      new RegExp(`${selector}\\s*\\{[^}]*(?:border|background):`, "s"),
+      `${selector} must have a real grouped surface`,
+    );
+  }
+  assert.match(css, /\.lab-error\s*\{[^}]*color:\s*var\(--danger\)/s);
+  assert.match(css, /\.inline-figure\s+img\s*\{[^}]*max-width:\s*100%/s);
+});
+
+test("reader and lab styles preserve keyboard, motion, and mobile accessibility", async () => {
+  const lessonCss = await readFile(new URL("../styles/lesson.css", import.meta.url), "utf8");
+  const labCss = await readFile(new URL("../styles/lab.css", import.meta.url), "utf8");
+  const css = `${lessonCss}\n${labCss}`;
+
+  assert.match(css, /:focus-visible\s*\{[^}]*outline:/s);
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*transition:\s*none\s*!important;[^}]*animation:\s*none\s*!important;/s);
+  assert.match(
+    lessonCss,
+    /@media\s*\(max-width:\s*720px\)\s*\{[\s\S]*?\.lesson-page,\s*\.tool-page\s*\{[^}]*width:\s*calc\(100%\s*-\s*30px\)/,
+  );
+  assert.match(css, /@media\s*\(max-width:\s*720px\)[\s\S]*?min-height:\s*44px/);
+  assert.match(labCss, /\.lab-control\s+input:focus-visible\s*\{[^}]*outline:/s);
+  assert.doesNotMatch(labCss, /repeating-linear-gradient|#04100d|scanline/i);
+});
+
+test("print stylesheet emits clean article content and hides interactive chrome", async () => {
+  const css = await readFile(new URL("../styles/print.css", import.meta.url), "utf8");
+
+  assert.match(
+    css,
+    /\.global-bar,\s*\.instrument-bar,\s*\.course-rail,\s*\.page-outline,[\s\S]*?\.lab-controls[\s\S]*?\{[^}]*display:\s*none\s*!important;/,
+  );
+  assert.match(css, /\.lesson-page,\s*\.tool-page\s*\{[^}]*width:\s*100%;[^}]*padding:\s*0;/s);
+  assert.match(
+    css,
+    /\.equation,\s*\.inline-figure,\s*\.lesson-figure,\s*\.textbook-note,\s*\.checklist\s*\{[^}]*break-inside:\s*avoid;/s,
+  );
+  assert.match(css, /\.scope-frame\s*\{[^}]*display:\s*none\s*!important;/s);
+  assert.match(css, /\.inline-figure\s+img,\s*\.lesson-figure\s+img\s*\{[^}]*max-width:\s*100%/s);
+});
