@@ -1,6 +1,6 @@
 {
-  "name": "pcb-hw-study-guide",
-  "version": "1.0.0",
+  "name": "pcb-hw-study-studio",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {

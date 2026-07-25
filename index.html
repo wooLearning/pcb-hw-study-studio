@@ -1,107 +1,101 @@
 <!doctype html>
-<html lang="ko" data-theme="light">
+<html lang="ko" data-theme="dark">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="회로이론부터 PCB, SI/PI, EMC, 계측과 보드 검증까지 원리로 연결하는 학습 가이드">
-    <meta name="theme-color" content="#0a5c62">
-    <title>PCB HW Study Guide</title>
+    <meta name="description" content="회로이론부터 PCB 설계·EMC·계측·검증까지 원리와 실험으로 연결하는 한국어 학습 스튜디오">
+    <meta name="theme-color" content="#07131f">
+    <title>PCB HW Study Studio</title>
     <link rel="stylesheet" href="styles/tokens.css">
-    <link rel="stylesheet" href="styles/layout.css">
-    <link rel="stylesheet" href="styles/components.css">
-    <script type="module" src="scripts/app.js"></script>
+    <link rel="stylesheet" href="styles/shell.css">
+    <link rel="stylesheet" href="styles/lesson.css">
+    <link rel="stylesheet" href="styles/lab.css">
+    <link rel="stylesheet" href="styles/print.css" media="print">
+    <script type="module" src="app/bootstrap.js"></script>
   </head>
   <body>
-    <a class="skip-link" href="#chapter-view">본문으로 건너뛰기</a>
+    <a class="skip-link" href="#lesson-stage">본문으로 건너뛰기</a>
 
-    <header class="topbar">
-      <button class="icon-button mobile-only" id="nav-toggle" type="button" aria-controls="study-nav" aria-expanded="false" aria-label="목차 열기">
+    <header class="instrument-bar">
+      <button class="icon-control mobile-only" id="course-toggle" type="button" aria-controls="course-rail" aria-expanded="false" aria-label="학습 경로 열기">
         <span aria-hidden="true">☰</span>
       </button>
-      <a class="brand" href="#learning-map" aria-label="PCB HW Study Guide 처음으로">
-        <span class="brand-mark" aria-hidden="true">HW</span>
+      <a class="studio-brand" href="#/lesson/study-map" aria-label="PCB HW Study Studio 첫 화면">
+        <span class="brand-scope" aria-hidden="true"><i></i></span>
         <span>
-          <strong>PCB HW Study Guide</strong>
-          <small>회로에서 검증까지, 원리로 연결하기</small>
+          <strong>PCB HW</strong>
+          <small>STUDY STUDIO</small>
         </span>
       </a>
-      <div class="topbar-actions">
-        <button class="search-trigger" id="search-open" type="button" aria-haspopup="dialog" aria-label="개념 검색 열기">
+      <div class="instrument-status" aria-label="학습 상태">
+        <span><i class="status-led"></i> LAB ONLINE</span>
+        <strong id="top-progress">0%</strong>
+      </div>
+      <div class="instrument-actions">
+        <button class="command-trigger" id="search-open" type="button" aria-haspopup="dialog">
           <span aria-hidden="true">⌕</span>
           <span>개념 검색</span>
           <kbd>/</kbd>
         </button>
-        <button class="icon-button" id="theme-toggle" type="button" aria-label="다크 테마로 전환">
-          <span aria-hidden="true">◐</span>
-        </button>
+        <button class="icon-control" id="bookmark-toggle" type="button" aria-label="현재 Lesson 북마크" aria-pressed="false">☆</button>
+        <button class="icon-control" id="theme-toggle" type="button" aria-label="라이트 테마로 전환">◐</button>
       </div>
     </header>
 
-    <div class="progress-line" aria-hidden="true">
-      <span id="reading-progress"></span>
-    </div>
-
-    <div class="app-shell">
-      <nav class="study-nav" id="study-nav" aria-label="학습 목차">
-        <div class="nav-intro">
-          <span class="overline">LEARNING PATH</span>
-          <strong>기초에서 측정까지</strong>
-          <p>공식보다 현상을 먼저 보고, PCB 위에서 다시 연결합니다.</p>
+    <div class="studio-shell">
+      <nav id="course-rail" class="course-rail" aria-label="전체 학습 경로">
+        <div class="rail-head">
+          <span class="channel-tag">COURSE / 12 PARTS</span>
+          <h2>원리에서 검증까지</h2>
+          <p>공식을 외우기 전에 에너지와 전류가 움직이는 경로를 그립니다.</p>
         </div>
-        <div class="nav-progress">
-          <div>
-            <span>학습 진행률</span>
-            <strong id="progress-label">0%</strong>
-          </div>
-          <div class="progress-track"><span id="progress-bar"></span></div>
+        <div class="rail-progress" aria-label="전체 학습 진행률">
+          <div><span>PROGRESS</span><strong id="progress-label">0 / 0</strong></div>
+          <div class="meter"><span id="progress-bar"></span></div>
         </div>
-        <div id="nav-tree"></div>
-        <footer class="nav-footer">
-          <a href="#formula-sheet">공식 치트시트</a>
-          <a href="#glossary">용어집</a>
+        <div id="course-tree"></div>
+        <footer class="rail-tools">
+          <a href="#/tools/formulas">φ 공식</a>
+          <a href="#/tools/glossary">Aa 용어</a>
+          <a href="#/tools/references">↗ 출처</a>
         </footer>
       </nav>
 
-      <main id="chapter-view" tabindex="-1">
-        <div class="loading-state" role="status">
-          <span class="loader" aria-hidden="true"></span>
-          학습 콘텐츠를 준비하고 있습니다.
+      <main id="lesson-stage" tabindex="-1">
+        <div class="boot-screen" role="status">
+          <span class="boot-trace" aria-hidden="true"></span>
+          <strong>STUDIO BOOT</strong>
+          <p>학습 경로와 실험 장비를 준비하고 있습니다.</p>
         </div>
       </main>
 
-      <aside class="page-rail" aria-label="현재 장의 보조 정보">
-        <section>
-          <span class="overline">ON THIS PAGE</span>
-          <nav id="page-toc" aria-label="현재 페이지 목차"></nav>
-        </section>
-        <section class="rail-card">
-          <span class="rail-icon" aria-hidden="true">φ</span>
-          <strong>공식은 조건과 함께</strong>
-          <p>기호, 단위, 적용 범위를 한 세트로 읽으세요.</p>
-        </section>
-        <section class="rail-card rail-card-accent">
-          <span class="overline">STUDY NOTE</span>
-          <p id="study-note">파형을 외우기 전에 전류가 닫히는 경로부터 그려보세요.</p>
-        </section>
+      <aside id="lab-dock" class="lab-dock" aria-label="현재 Lesson 실험실">
+        <div class="dock-head">
+          <span class="channel-tag">LAB DOCK</span>
+          <button class="icon-control mobile-only" id="lab-close" type="button" aria-label="실험실 닫기">×</button>
+        </div>
+        <div id="lab-stage">
+          <div class="dock-idle">
+            <span aria-hidden="true">⌁</span>
+            <strong>NO ACTIVE SIGNAL</strong>
+            <p>Lesson의 실험 카드를 선택하면 이곳에서 파형과 변수를 조작할 수 있습니다.</p>
+          </div>
+        </div>
       </aside>
     </div>
 
-    <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+    <div class="drawer-shade" id="drawer-shade" hidden></div>
 
-    <dialog class="search-dialog" id="search-dialog" aria-labelledby="search-title">
-      <form method="dialog" class="search-header">
-        <label id="search-title" for="search-input">
-          <span aria-hidden="true">⌕</span>
-          <span class="sr-only">개념 검색</span>
-        </label>
-        <input id="search-input" type="search" autocomplete="off" placeholder="예: 리턴 패스, return path, 반사계수">
-        <button class="key-button" type="submit" aria-label="검색 닫기">ESC</button>
+    <dialog id="command-search" class="command-search" aria-labelledby="search-title">
+      <form method="dialog" class="command-head">
+        <label id="search-title" for="search-input">개념·공식·영문 용어 검색</label>
+        <button type="submit" aria-label="검색 닫기">ESC</button>
       </form>
-      <div class="search-hint" id="search-hint">장 제목, 핵심 개념, 영문 용어를 검색할 수 있습니다.</div>
-      <div class="search-results" id="search-results" aria-live="polite"></div>
+      <input id="search-input" type="search" autocomplete="off" placeholder="예: 리턴 경로, reflection, 위상 여유">
+      <div id="search-results" class="command-results" aria-live="polite"></div>
     </dialog>
 
-    <div class="sr-only" id="route-status" aria-live="polite"></div>
-    <noscript>이 학습 가이드는 장 탐색과 검색을 위해 JavaScript가 필요합니다.</noscript>
+    <div id="route-status" class="sr-only" aria-live="polite"></div>
+    <noscript>이 학습 스튜디오는 Lesson 탐색과 실험을 위해 JavaScript가 필요합니다.</noscript>
   </body>
 </html>
