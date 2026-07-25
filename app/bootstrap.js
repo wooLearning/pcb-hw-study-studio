@@ -5,7 +5,6 @@ import { buildSearchIndex, searchLessons } from "./search.js";
 import { createStudyStore } from "./store.js";
 import { renderLesson, renderToolPage } from "./render/lesson.js";
 import { renderCourseRail } from "./render/shell.js";
-import { mountLab } from "./labs/registry.js";
 import { escapeHtml } from "./utils.js";
 
 const errors = validateCourse(course);
@@ -17,8 +16,6 @@ const store = createStudyStore();
 const elements = {
   tree: document.querySelector("#course-tree"),
   stage: document.querySelector("#lesson-stage"),
-  dock: document.querySelector("#lab-dock"),
-  labStage: document.querySelector("#lab-stage"),
   search: document.querySelector("#command-search"),
   searchInput: document.querySelector("#search-input"),
   searchResults: document.querySelector("#search-results"),
@@ -26,7 +23,6 @@ const elements = {
   rail: document.querySelector("#course-rail"),
   progress: document.querySelector("#progress-bar"),
   progressLabel: document.querySelector("#progress-label"),
-  topProgress: document.querySelector("#top-progress"),
   bookmark: document.querySelector("#bookmark-toggle"),
   routeStatus: document.querySelector("#route-status"),
 };
@@ -38,7 +34,6 @@ function updateProgress() {
   const percent = Math.round((done / lessons.length) * 100);
   elements.progress.style.width = `${percent}%`;
   elements.progressLabel.textContent = `${done} / ${lessons.length}`;
-  elements.topProgress.textContent = `${percent}%`;
 }
 
 function updateRail() {
@@ -53,16 +48,9 @@ function updateRail() {
 }
 
 function closeDrawers() {
-  document.body.classList.remove("course-open", "lab-open");
+  document.body.classList.remove("course-open");
   elements.shade.hidden = true;
   document.querySelector("#course-toggle")?.setAttribute("aria-expanded", "false");
-}
-
-function openLab(id) {
-  mountLab(id, elements.labStage);
-  document.body.classList.add("lab-open");
-  elements.shade.hidden = false;
-  elements.dock.scrollTop = 0;
 }
 
 function renderRoute(route) {
@@ -96,7 +84,6 @@ function renderRoute(route) {
     store.toggleComplete(lesson.id);
     renderRoute({ kind: "lesson", id: lesson.id });
   });
-  elements.stage.querySelector("[data-lab]")?.addEventListener("click", (event) => openLab(event.currentTarget.dataset.lab));
   elements.routeStatus.textContent = `${lesson.title} Lesson을 열었습니다.`;
   elements.stage.focus({ preventScroll: true });
   globalThis.scrollTo?.({ top: 0, behavior: "instant" });
@@ -122,12 +109,6 @@ function showSearchResults() {
   elements.searchResults.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => elements.search.close()));
 }
 
-document.documentElement.dataset.theme = store.getState().theme;
-document.querySelector("#theme-toggle").addEventListener("click", () => {
-  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = theme;
-  store.setTheme(theme);
-});
 document.querySelector("#search-open").addEventListener("click", openSearch);
 elements.searchInput.addEventListener("input", showSearchResults);
 elements.bookmark.addEventListener("click", () => {
@@ -142,7 +123,6 @@ document.querySelector("#course-toggle").addEventListener("click", (event) => {
   elements.shade.hidden = !open;
   event.currentTarget.setAttribute("aria-expanded", String(open));
 });
-document.querySelector("#lab-close").addEventListener("click", closeDrawers);
 elements.shade.addEventListener("click", closeDrawers);
 document.addEventListener("keydown", (event) => {
   if (event.key === "/" && !/input|textarea/i.test(document.activeElement.tagName)) {

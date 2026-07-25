@@ -16,33 +16,19 @@
   <body>
     <a class="skip-link" href="#lesson-stage">본문으로 건너뛰기</a>
 
-    <header class="instrument-bar">
-      <button class="icon-control mobile-only" id="course-toggle" type="button" aria-controls="course-rail" aria-expanded="false" aria-label="학습 경로 열기">
+    <header class="global-bar">
+      <button class="icon-button mobile-only" id="course-toggle" type="button" aria-controls="course-rail" aria-expanded="false" aria-label="학습 경로 열기">
         <span aria-hidden="true">☰</span>
       </button>
-      <a class="studio-brand" href="#/lesson/study-map" aria-label="PCB HW Study Studio 첫 화면">
-        <span class="brand-scope" aria-hidden="true"><i></i></span>
-        <span>
-          <strong>PCB HW</strong>
-          <small>STUDY STUDIO</small>
-        </span>
-      </a>
-      <div class="instrument-status" aria-label="학습 상태">
-        <span><i class="status-led"></i> LAB ONLINE</span>
-        <strong id="top-progress">0%</strong>
-      </div>
-      <div class="instrument-actions">
-        <button class="command-trigger" id="search-open" type="button" aria-haspopup="dialog">
-          <span aria-hidden="true">⌕</span>
-          <span>개념 검색</span>
-          <kbd>/</kbd>
-        </button>
-        <button class="icon-control" id="bookmark-toggle" type="button" aria-label="현재 Lesson 북마크" aria-pressed="false">☆</button>
-        <button class="icon-control" id="theme-toggle" type="button" aria-label="라이트 테마로 전환">◐</button>
+      <a class="studio-brand" href="#/lesson/study-map">PCB HW Study Studio</a>
+      <span class="course-label">Course&nbsp;&nbsp;/&nbsp;&nbsp;12 Parts</span>
+      <div class="global-actions">
+        <button class="search-button" id="search-open" type="button" aria-haspopup="dialog">개념 검색 <kbd>/</kbd></button>
+        <button class="icon-button" id="bookmark-toggle" type="button" aria-label="현재 Lesson 북마크" aria-pressed="false">☆</button>
       </div>
     </header>
 
-    <div class="studio-shell">
+    <div class="reader-shell">
       <nav id="course-rail" class="course-rail" aria-label="전체 학습 경로">
         <div class="rail-head">
           <span class="channel-tag">COURSE / 12 PARTS</span>
@@ -65,23 +51,11 @@
         <div class="boot-screen" role="status">
           <span class="boot-trace" aria-hidden="true"></span>
           <strong>STUDIO BOOT</strong>
-          <p>학습 경로와 실험 장비를 준비하고 있습니다.</p>
+          <p>학습 경로와 Lesson을 준비하고 있습니다.</p>
         </div>
       </main>
 
-      <aside id="lab-dock" class="lab-dock" aria-label="현재 Lesson 실험실">
-        <div class="dock-head">
-          <span class="channel-tag">LAB DOCK</span>
-          <button class="icon-control mobile-only" id="lab-close" type="button" aria-label="실험실 닫기">×</button>
-        </div>
-        <div id="lab-stage">
-          <div class="dock-idle">
-            <span aria-hidden="true">⌁</span>
-            <strong>NO ACTIVE SIGNAL</strong>
-            <p>Lesson의 실험 카드를 선택하면 이곳에서 파형과 변수를 조작할 수 있습니다.</p>
-          </div>
-        </div>
-      </aside>
+      <aside id="page-outline" class="page-outline" aria-label="이 페이지에서"></aside>
     </div>
 
     <div class="drawer-shade" id="drawer-shade" hidden></div>

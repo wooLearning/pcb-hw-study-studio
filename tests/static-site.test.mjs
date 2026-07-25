@@ -2,17 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 
-test("new study studio shell exposes course, lesson and lab landmarks", async () => {
+test("the shell uses course, reader, and page-outline regions", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  for (const marker of [
-    'id="course-rail"',
-    'id="lesson-stage"',
-    'id="lab-dock"',
-    'id="command-search"',
-    'src="app/bootstrap.js"',
-  ]) {
-    assert.ok(html.includes(marker), `missing ${marker}`);
-  }
+  assert.match(html, /id="course-rail"/);
+  assert.match(html, /id="lesson-stage"/);
+  assert.match(html, /id="page-outline"/);
+  assert.doesNotMatch(html, /id="lab-dock"/);
+  assert.doesNotMatch(html, /LAB ONLINE|LAB DOCK|NO ACTIVE SIGNAL/);
 });
 
 test("the document ships the light textbook theme", async () => {
