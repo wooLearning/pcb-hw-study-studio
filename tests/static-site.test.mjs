@@ -28,6 +28,20 @@ test("bootstrap does not query or activate removed shell controls", async () => 
   assert.doesNotMatch(bootstrap, /\bmountLab\b/);
 });
 
+test("search lesson links use the shared route encoder", async () => {
+  const bootstrap = await readFile(new URL("../app/bootstrap.js", import.meta.url), "utf8");
+  assert.match(bootstrap, /lessonRouteHref\(lesson\.id\)/);
+});
+
+test("bootstrap rejects invalid routes before lesson fallback", async () => {
+  const bootstrap = await readFile(new URL("../app/bootstrap.js", import.meta.url), "utf8");
+  const invalidGuard = bootstrap.indexOf('route.kind === "invalid"');
+  const lessonFallback = bootstrap.indexOf("findLesson(course, route.id)");
+
+  assert.notEqual(invalidGuard, -1, "missing invalid route guard");
+  assert.ok(invalidGuard < lessonFallback, "invalid route guard must precede lesson fallback");
+});
+
 test("reader print styles remove navigation chrome and collapse the shell", async () => {
   const shellCss = await readFile(new URL("../styles/shell.css", import.meta.url), "utf8");
   const printStart = shellCss.indexOf("@media print");
@@ -52,6 +66,21 @@ test("the document ships the light textbook theme", async () => {
   assert.match(tokens, /--page:\s*#f5f5f7/i);
   assert.match(tokens, /--text-primary:\s*#1d1d1f/i);
   assert.match(tokens, /--accent:\s*#0071e3/i);
+});
+
+test("course navigator small text uses the accessible secondary color", async () => {
+  const shellCss = await readFile(new URL("../styles/shell.css", import.meta.url), "utf8");
+  for (const selector of [
+    String.raw`\.course-part__toggle small`,
+    String.raw`\.course-part__count`,
+    String.raw`\.course-lesson__index`,
+    String.raw`\.course-lesson__status`,
+  ]) {
+    assert.match(
+      shellCss,
+      new RegExp(`${selector}\\s*\\{[^}]*color:\\s*var\\(--text-secondary\\)`, "s"),
+    );
+  }
 });
 
 test("light tokens cover the approved system and staged CSS compatibility", async () => {

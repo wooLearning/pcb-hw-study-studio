@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renderCourseRail } from "../app/render/shell.js";
-import { renderLesson } from "../app/render/lesson.js";
+import { focusCoursePartToggle, renderCourseRail } from "../app/render/shell.js";
+import { renderLesson, renderToolPage } from "../app/render/lesson.js";
 
 const course = [{
   id: "part",
@@ -52,6 +52,25 @@ test("course rail keeps collapsed parts hidden and the current part visible", ()
   assert.match(current, /aria-expanded="true"/);
 });
 
+test("course rail restores focus to the rerendered toggle by part id", () => {
+  let focusedPartId = null;
+  const buttons = ["signals", "power"].map((partId) => ({
+    dataset: { partId },
+    focus() { focusedPartId = partId; },
+  }));
+  const tree = {
+    querySelectorAll(selector) {
+      assert.equal(selector, ".course-part__toggle");
+      return buttons;
+    },
+  };
+
+  const restored = focusCoursePartToggle(tree, "power");
+
+  assert.equal(restored, true);
+  assert.equal(focusedPartId, "power");
+});
+
 test("course rail creates escaped unique DOM ids and lesson URLs", () => {
   const unsafeCourse = [
     {
@@ -84,4 +103,25 @@ test("lesson renderer creates block sections, lab action and navigation", () => 
   assert.match(html, /data-block="question"/);
   assert.match(html, /data-lab="db-scale"/);
   assert.match(html, /href="#\/lesson\/next"/);
+});
+
+test("lesson renderer encodes adjacent lesson ids as route segments", () => {
+  const html = renderLesson(course[0].lessons[0], {
+    part: course[0],
+    previous: null,
+    next: { id: "다음 /%", title: "다음" },
+    completed: false,
+  });
+
+  assert.match(html, /href="#\/lesson\/%EB%8B%A4%EC%9D%8C%20%2F%25"/);
+});
+
+test("tool indexes encode linked lesson ids as route segments", () => {
+  const html = renderToolPage("formulas", [{
+    id: "공식 /%",
+    title: "공식",
+    blocks: [{ type: "formula", body: "v=ir" }],
+  }]);
+
+  assert.match(html, /href="#\/lesson\/%EA%B3%B5%EC%8B%9D%20%2F%25"/);
 });

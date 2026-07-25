@@ -1,10 +1,10 @@
 import { course, courseMeta } from "../course/manifest.js";
 import { findLesson, flattenLessons, validateCourse } from "./content-schema.js";
-import { createRouter } from "./router.js";
+import { createRouter, lessonRouteHref } from "./router.js";
 import { buildSearchIndex, searchLessons } from "./search.js";
 import { createStudyStore } from "./store.js";
 import { renderLesson, renderToolPage } from "./render/lesson.js";
-import { renderCourseRail } from "./render/shell.js";
+import { focusCoursePartToggle, renderCourseRail } from "./render/shell.js";
 import { escapeHtml } from "./utils.js";
 
 const errors = validateCourse(course);
@@ -52,6 +52,19 @@ function closeDrawers() {
 }
 
 function renderRoute(route) {
+  if (route.kind === "invalid") {
+    currentLesson = null;
+    elements.stage.innerHTML = `<article class="tool-page">
+      <header><p class="lesson-kicker">INVALID ROUTE</p>
+      <h1>Lesson 주소를 열 수 없습니다</h1>
+      <p>주소의 문자 인코딩을 확인해 주세요.</p></header>
+    </article>`;
+    updateRail();
+    elements.routeStatus.textContent = "잘못된 Lesson 주소입니다.";
+    elements.stage.focus({ preventScroll: true });
+    return;
+  }
+
   if (route.kind === "tools") {
     currentLesson = null;
     elements.stage.innerHTML = renderToolPage(route.id, lessons);
@@ -98,7 +111,7 @@ function openSearch() {
 function showSearchResults() {
   const results = searchLessons(searchIndex, elements.searchInput.value);
   elements.searchResults.innerHTML = results.length
-    ? results.map((lesson) => `<a href="#/lesson/${escapeHtml(lesson.id)}">
+    ? results.map((lesson) => `<a href="${escapeHtml(lessonRouteHref(lesson.id))}">
         <small>PART ${String(lesson.partNumber).padStart(2, "0")} · ${escapeHtml(lesson.partTitle)}</small>
         <strong>${escapeHtml(lesson.title)}</strong>
         <span>${escapeHtml(lesson.summary)}</span>
@@ -112,8 +125,10 @@ elements.searchInput.addEventListener("input", showSearchResults);
 elements.tree.addEventListener("click", (event) => {
   const button = event.target.closest(".course-part__toggle");
   if (!button || !elements.tree.contains(button)) return;
-  store.toggleExpandedPart(button.dataset.partId);
+  const partId = button.dataset.partId;
+  store.toggleExpandedPart(partId);
   updateRail();
+  focusCoursePartToggle(elements.tree, partId);
 });
 elements.bookmark.addEventListener("click", () => {
   if (!currentLesson) return;

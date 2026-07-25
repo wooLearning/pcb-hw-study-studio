@@ -206,7 +206,7 @@
 }
 
 .course-part__toggle small {
-  color: #86868b;
+  color: var(--text-secondary);
   font-size: 9px;
   font-weight: 700;
   line-height: 1;
@@ -242,7 +242,7 @@
 .course-part__count {
   order: 2;
   margin-left: auto;
-  color: #86868b;
+  color: var(--text-secondary);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -294,7 +294,7 @@
 }
 
 .course-lesson__index {
-  color: #86868b;
+  color: var(--text-secondary);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -305,7 +305,7 @@
 }
 
 .course-lesson__status {
-  color: #86868b;
+  color: var(--text-secondary);
   font-size: 12px;
   font-weight: 700;
   text-align: center;

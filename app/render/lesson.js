@@ -1,4 +1,5 @@
 import { escapeHtml } from "../utils.js";
+import { lessonRouteHref } from "../router.js";
 import { renderBlock } from "./blocks.js";
 
 export function renderLesson(lesson, context) {
@@ -28,8 +29,8 @@ export function renderLesson(lesson, context) {
       <button class="${context.completed ? "is-done" : ""}" id="complete-lesson" type="button">${context.completed ? "✓ 완료됨" : "완료 표시"}</button>
     </section>
     <nav class="lesson-nav" aria-label="Lesson 이동">
-      ${context.previous ? `<a class="prev" href="#/lesson/${escapeHtml(context.previous.id)}"><small>이전</small><strong>← ${escapeHtml(context.previous.title)}</strong></a>` : "<span></span>"}
-      ${context.next ? `<a class="next" href="#/lesson/${escapeHtml(context.next.id)}"><small>다음</small><strong>${escapeHtml(context.next.title)} →</strong></a>` : "<span></span>"}
+      ${context.previous ? `<a class="prev" href="${escapeHtml(lessonRouteHref(context.previous.id))}"><small>이전</small><strong>← ${escapeHtml(context.previous.title)}</strong></a>` : "<span></span>"}
+      ${context.next ? `<a class="next" href="${escapeHtml(lessonRouteHref(context.next.id))}"><small>다음</small><strong>${escapeHtml(context.next.title)} →</strong></a>` : "<span></span>"}
     </nav>
   </article>`;
 }
@@ -37,9 +38,9 @@ export function renderLesson(lesson, context) {
 export function renderToolPage(id, lessons) {
   const title = id === "glossary" ? "핵심 용어 사전" : id === "references" ? "검증 출처와 더 읽을 거리" : "공식 포켓북";
   const body = id === "formulas"
-    ? lessons.flatMap((lesson) => lesson.blocks.filter((block) => block.type === "formula").map((block) => `<li><a href="#/lesson/${lesson.id}"><strong>${escapeHtml(lesson.title)}</strong><span>${escapeHtml(block.body)}</span></a></li>`)).join("")
+    ? lessons.flatMap((lesson) => lesson.blocks.filter((block) => block.type === "formula").map((block) => `<li><a href="${escapeHtml(lessonRouteHref(lesson.id))}"><strong>${escapeHtml(lesson.title)}</strong><span>${escapeHtml(block.body)}</span></a></li>`)).join("")
     : id === "glossary"
-      ? lessons.flatMap((lesson) => (lesson.tags ?? []).map((tag) => ({ tag, lesson }))).sort((a, b) => a.tag.localeCompare(b.tag, "ko")).map(({ tag, lesson }) => `<li><a href="#/lesson/${lesson.id}"><strong>${escapeHtml(tag)}</strong><span>${escapeHtml(lesson.title)} — ${escapeHtml(lesson.summary)}</span></a></li>`).join("")
+      ? lessons.flatMap((lesson) => (lesson.tags ?? []).map((tag) => ({ tag, lesson }))).sort((a, b) => a.tag.localeCompare(b.tag, "ko")).map(({ tag, lesson }) => `<li><a href="${escapeHtml(lessonRouteHref(lesson.id))}"><strong>${escapeHtml(tag)}</strong><span>${escapeHtml(lesson.title)} — ${escapeHtml(lesson.summary)}</span></a></li>`).join("")
       : `<li><div><strong>공식·1차 자료 중심</strong><span>핵심 정의와 측정법은 표준기관, 원 규격, 계측기·반도체 제조사의 원리 문서로 교차 확인했습니다. 실제 제품 설계에서는 해당 부품의 최신 데이터시트와 적용 표준이 우선합니다.</span></div></li>
          <li><a href="https://www.nist.gov/pml/owm/si-units" target="_blank" rel="noreferrer"><strong>NIST — SI Units</strong><span>단위·차원·측정의 기준</span></a></li>
          <li><a href="https://www.nxp.com/docs/en/user-guide/UM10204.pdf" target="_blank" rel="noreferrer"><strong>NXP UM10204</strong><span>I²C 전기·타이밍 규격과 0.8473·RC 상승시간 유도</span></a></li>

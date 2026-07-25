@@ -1,4 +1,5 @@
 import { escapeHtml } from "../utils.js";
+import { lessonRouteHref } from "../router.js";
 
 function createUniqueListId(partId, usedIds) {
   const safePartId = String(partId)
@@ -16,6 +17,14 @@ function createUniqueListId(partId, usedIds) {
   return listId;
 }
 
+export function focusCoursePartToggle(courseTree, partId) {
+  const button = [...courseTree.querySelectorAll(".course-part__toggle")]
+    .find((candidate) => candidate.dataset.partId === partId);
+  if (!button) return false;
+  button.focus();
+  return true;
+}
+
 export function renderCourseRail(parts, state = {}) {
   const completed = new Set(state.completed ?? []);
   const usedIds = new Set();
@@ -25,7 +34,7 @@ export function renderCourseRail(parts, state = {}) {
       const active = lesson.id === state.currentLessonId;
       const complete = completed.has(lesson.id);
       return `<li>
-        <a class="course-lesson${active ? " is-active" : ""}${complete ? " is-complete" : ""}" href="#/lesson/${escapeHtml(encodeURIComponent(String(lesson.id)))}"${active ? ' aria-current="page"' : ""}>
+        <a class="course-lesson${active ? " is-active" : ""}${complete ? " is-complete" : ""}" href="${escapeHtml(lessonRouteHref(lesson.id))}"${active ? ' aria-current="page"' : ""}>
           <span class="course-lesson__index">${String(index + 1).padStart(2, "0")}</span>
           <span class="course-lesson__title">${escapeHtml(lesson.title)}</span>
           <span class="course-lesson__status" aria-label="${complete ? "완료" : "미완료"}">${complete ? "✓" : ""}</span>

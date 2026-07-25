@@ -1,6 +1,18 @@
+export function lessonRouteHref(id) {
+  return `#/lesson/${encodeURIComponent(String(id))}`;
+}
+
 export function parseRoute(hash = globalThis.location?.hash ?? "") {
   const path = hash.replace(/^#\/?/, "").split("?")[0];
-  const [kind = "lesson", id = "study-map"] = path.split("/");
+  const [rawKind = "lesson", rawId = "study-map"] = path.split("/");
+  let kind;
+  let id;
+  try {
+    kind = decodeURIComponent(rawKind);
+    id = decodeURIComponent(rawId);
+  } catch {
+    return { kind: "invalid", id: rawId };
+  }
   if (kind === "tools") return { kind: "tools", id: id || "formulas" };
   return { kind: "lesson", id: id || "study-map" };
 }
