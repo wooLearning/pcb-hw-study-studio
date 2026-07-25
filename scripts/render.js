@@ -8,7 +8,7 @@ const escapeHtml = (value = "") =>
 
 const slugify = (value, index) =>
   `${value ?? "section"}-${index + 1}`
-    .normalize("NFKD")
+    .normalize("NFKC")
     .toLocaleLowerCase("ko")
     .replace(/[^a-z0-9가-힣]+/g, "-")
     .replace(/^-|-$/g, "");

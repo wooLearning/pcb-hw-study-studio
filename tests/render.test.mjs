@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renderChapter, renderNavigation } from "../scripts/render.js";
+import { getPageSections, renderChapter, renderNavigation } from "../scripts/render.js";
 
 const chapter = {
   id: "voltage",
@@ -37,4 +37,12 @@ test("navigation groups chapters beneath their part", () => {
   ]);
   assert.match(html, /회로/);
   assert.match(html, /href="#voltage"/);
+});
+
+test("Korean section titles remain meaningful in generated ids", () => {
+  const [section] = getPageSections({
+    blocks: [{ type: "key", title: "전류가 돌아오는 길" }],
+  });
+
+  assert.equal(section.id, "전류가-돌아오는-길-1");
 });
