@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 
 test("new study studio shell exposes course, lesson and lab landmarks", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
@@ -23,4 +23,71 @@ test("the document ships the light textbook theme", async () => {
   assert.match(tokens, /--page:\s*#f5f5f7/i);
   assert.match(tokens, /--text-primary:\s*#1d1d1f/i);
   assert.match(tokens, /--accent:\s*#0071e3/i);
+});
+
+test("light tokens cover the approved system and staged CSS compatibility", async () => {
+  const stylesUrl = new URL("../styles/", import.meta.url);
+  const fileNames = (await readdir(stylesUrl)).filter((name) => name.endsWith(".css"));
+  const stylesheets = await Promise.all(
+    fileNames.map((name) => readFile(new URL(name, stylesUrl), "utf8")),
+  );
+  const tokenCss = await readFile(new URL("tokens.css", stylesUrl), "utf8");
+  const actualTokens = new Map(
+    [...tokenCss.matchAll(/^\s*(--[\w-]+):\s*([^;]+);/gm)]
+      .map(([, name, value]) => [name, value.trim()]),
+  );
+  const localTokens = new Set(["--block-order"]);
+  const referencedTokens = new Set(
+    stylesheets.flatMap((css) =>
+      [...css.matchAll(/var\(\s*(--[\w-]+)/g)].map(([, name]) => name)),
+  );
+  const unresolvedTokens = [...referencedTokens]
+    .filter((name) => !actualTokens.has(name) && !localTokens.has(name))
+    .sort();
+
+  assert.deepEqual(unresolvedTokens, []);
+
+  const expectedTokens = {
+    "--page": "#f5f5f7",
+    "--surface": "#ffffff",
+    "--surface-muted": "#f9f9fb",
+    "--text-primary": "#1d1d1f",
+    "--text-secondary": "#6e6e73",
+    "--line": "rgba(0, 0, 0, .10)",
+    "--line-strong": "rgba(0, 0, 0, .18)",
+    "--accent": "#0071e3",
+    "--accent-soft": "rgba(0, 113, 227, .08)",
+    "--warning": "#9a6700",
+    "--danger": "#b42318",
+    "--font-sans": '-apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif',
+    "--font-mono": '"SFMono-Regular", Consolas, "Liberation Mono", monospace',
+    "--reader": "812px",
+    "--course-rail": "292px",
+    "--page-outline": "216px",
+    "--topbar": "52px",
+    "--radius-sm": "10px",
+    "--radius-md": "14px",
+    "--ease": "cubic-bezier(.2, .8, .2, 1)",
+    "--surface-1": "var(--surface)",
+    "--surface-2": "var(--surface-muted)",
+    "--surface-3": "#ececf0",
+    "--ink-0": "var(--text-primary)",
+    "--ink-1": "var(--text-primary)",
+    "--ink-2": "var(--text-secondary)",
+    "--ink-3": "#86868b",
+    "--phosphor": "var(--accent)",
+    "--phosphor-dim": "#005bb5",
+    "--cyan": "#0a84ff",
+    "--amber": "#b26a00",
+    "--coral": "var(--danger)",
+    "--violet": "#5e5ce6",
+    "--surface-0": "var(--page)",
+    "--rail": "var(--course-rail)",
+    "--dock": "356px",
+    "--shadow": "0 16px 45px rgba(32, 52, 46, .13)",
+  };
+
+  for (const [name, value] of Object.entries(expectedTokens)) {
+    assert.equal(actualTokens.get(name), value, `${name} must match the approved token map`);
+  }
 });

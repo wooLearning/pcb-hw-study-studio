@@ -23,6 +23,7 @@
   --radius-md: 14px;
   --ease: cubic-bezier(.2, .8, .2, 1);
 
+  --surface-0: var(--page);
   --surface-1: var(--surface);
   --surface-2: var(--surface-muted);
   --surface-3: #ececf0;
@@ -36,6 +37,9 @@
   --amber: #b26a00;
   --coral: var(--danger);
   --violet: #5e5ce6;
+  --rail: var(--course-rail);
+  --dock: 356px;
+  --shadow: 0 16px 45px rgba(32, 52, 46, .13);
 }
 
 * { box-sizing: border-box; }
