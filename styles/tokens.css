@@ -1,56 +1,41 @@
 @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap");
 
 :root {
-  color-scheme: dark;
-  --font-sans: "Noto Sans KR", "Pretendard", "Apple SD Gothic Neo", sans-serif;
-  --font-mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
-  --ink-0: #f3f7f4;
-  --ink-1: #c8d3cf;
-  --ink-2: #879892;
-  --ink-3: #566a64;
-  --surface-0: #061019;
-  --surface-1: #0a1721;
-  --surface-2: #0e202b;
-  --surface-3: #142b36;
-  --paper: #f3f0e8;
-  --paper-ink: #12201e;
-  --paper-muted: #5b6965;
-  --line: rgba(174, 202, 194, .14);
-  --line-strong: rgba(174, 202, 194, .26);
-  --phosphor: #79eeab;
-  --phosphor-dim: #2fac6a;
-  --amber: #ffbf57;
-  --cyan: #56d6e7;
-  --coral: #ff786e;
-  --violet: #a993ff;
-  --shadow: 0 18px 58px rgba(0, 0, 0, .28);
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 22px;
-  --topbar: 68px;
-  --rail: 292px;
-  --dock: 356px;
-  --ease: cubic-bezier(.22, .8, .2, 1);
-}
-
-:root[data-theme="light"] {
   color-scheme: light;
-  --ink-0: #10201d;
-  --ink-1: #344843;
-  --ink-2: #667872;
-  --ink-3: #98a59f;
-  --surface-0: #e4e9e5;
-  --surface-1: #edf1ee;
-  --surface-2: #f7f9f7;
-  --surface-3: #d8e0db;
-  --paper: #fffdf6;
-  --paper-ink: #12201e;
-  --paper-muted: #5b6965;
-  --line: rgba(24, 54, 46, .12);
-  --line-strong: rgba(24, 54, 46, .24);
-  --phosphor: #087d4a;
-  --phosphor-dim: #15945a;
-  --shadow: 0 16px 45px rgba(32, 52, 46, .13);
+  --page: #f5f5f7;
+  --surface: #ffffff;
+  --surface-muted: #f9f9fb;
+  --text-primary: #1d1d1f;
+  --text-secondary: #6e6e73;
+  --line: rgba(0, 0, 0, .10);
+  --line-strong: rgba(0, 0, 0, .18);
+  --accent: #0071e3;
+  --accent-soft: rgba(0, 113, 227, .08);
+  --warning: #9a6700;
+  --danger: #b42318;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --reader: 812px;
+  --course-rail: 292px;
+  --page-outline: 216px;
+  --topbar: 52px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+
+  --surface-1: var(--surface);
+  --surface-2: var(--surface-muted);
+  --surface-3: #ececf0;
+  --ink-0: var(--text-primary);
+  --ink-1: var(--text-primary);
+  --ink-2: var(--text-secondary);
+  --ink-3: #86868b;
+  --phosphor: var(--accent);
+  --phosphor-dim: #005bb5;
+  --cyan: #0a84ff;
+  --amber: #b26a00;
+  --coral: var(--danger);
+  --violet: #5e5ce6;
 }
 
 * { box-sizing: border-box; }
