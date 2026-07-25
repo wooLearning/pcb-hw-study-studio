@@ -1,0 +1,443 @@
+import { renderStaticFallback } from "./static-fallback.js";
+
+const DEFAULT_FALLBACK = Object.freeze({
+  alt: "3D 학습 장면의 정적 설명",
+  explanation: "현재 환경에서는 3D 장면 대신 같은 개념을 설명하는 정적 자료를 표시합니다.",
+});
+
+const DEFAULT_VIEW = Object.freeze({
+  position: [5.4, 4.2, 7.2],
+  target: [0, 0, 0],
+  fov: 38,
+  near: 0.05,
+  far: 200,
+});
+
+function loadVendoredThree() {
+  return import("../../../vendor/three.module.min.js");
+}
+
+function noop() {}
+
+function createFallbackShell(container, fallback) {
+  const result = renderStaticFallback(container, { ...DEFAULT_FALLBACK, ...fallback });
+  const controls = Object.freeze({ rotateBy: noop, zoomBy: noop, resetView: noop });
+
+  return {
+    kind: "fallback",
+    scene: null,
+    camera: null,
+    renderer: null,
+    controls,
+    setAnimating: noop,
+    renderOnce: noop,
+    dispose: result.dispose,
+  };
+}
+
+function requireContainer(container) {
+  if (!container || typeof container.replaceChildren !== "function") {
+    throw new TypeError("createSceneShell requires a DOM container");
+  }
+}
+
+export function supportsWebGL(documentRef = globalThis.document) {
+  if (!documentRef?.createElement) return false;
+  try {
+    const canvas = documentRef.createElement("canvas");
+    return Boolean(
+      canvas.getContext?.("webgl2", { failIfMajorPerformanceCaveat: true })
+      || canvas.getContext?.("webgl", { failIfMajorPerformanceCaveat: true })
+      || canvas.getContext?.("experimental-webgl", { failIfMajorPerformanceCaveat: true }),
+    );
+  } catch {
+    return false;
+  }
+}
+
+function visitTextures(value, textures, visited) {
+  if (!value || (typeof value !== "object" && typeof value !== "function")) return;
+  if (visited.has(value)) return;
+  visited.add(value);
+
+  if (value.isTexture && typeof value.dispose === "function") {
+    textures.add(value);
+    return;
+  }
+
+  if (Array.isArray(value)) {
+    for (const item of value) visitTextures(item, textures, visited);
+    return;
+  }
+
+  for (const item of Object.values(value)) {
+    visitTextures(item, textures, visited);
+  }
+}
+
+export function disposeSceneResources(scene) {
+  if (!scene) return;
+
+  const geometries = new Set();
+  const materials = new Set();
+  const textures = new Set();
+  const visited = new Set();
+
+  const collect = (object) => {
+    if (object?.geometry?.dispose) geometries.add(object.geometry);
+    const objectMaterials = Array.isArray(object?.material) ? object.material : [object?.material];
+    for (const material of objectMaterials) {
+      if (!material?.dispose) continue;
+      materials.add(material);
+      visitTextures(material, textures, visited);
+    }
+  };
+
+  if (typeof scene.traverse === "function") scene.traverse(collect);
+  visitTextures(scene.background, textures, visited);
+  visitTextures(scene.environment, textures, visited);
+
+  for (const texture of textures) texture.dispose();
+  for (const material of materials) material.dispose();
+  for (const geometry of geometries) geometry.dispose();
+}
+
+function createButton(documentRef, label, text) {
+  const button = documentRef.createElement("button");
+  button.className = "three-d-control";
+  button.setAttribute("type", "button");
+  button.setAttribute("aria-label", label);
+  button.textContent = text;
+  return button;
+}
+
+function normalizedView(view = {}) {
+  return {
+    position: view.position ?? DEFAULT_VIEW.position,
+    target: view.target ?? DEFAULT_VIEW.target,
+    fov: view.fov ?? DEFAULT_VIEW.fov,
+    near: view.near ?? DEFAULT_VIEW.near,
+    far: view.far ?? DEFAULT_VIEW.far,
+  };
+}
+
+function getEnvironment(container, overrides = {}) {
+  const windowRef = overrides.window ?? globalThis.window ?? globalThis;
+  return {
+    documentRef: overrides.document ?? container.ownerDocument ?? globalThis.document,
+    windowRef,
+    ResizeObserverClass: overrides.ResizeObserver ?? globalThis.ResizeObserver,
+    IntersectionObserverClass: overrides.IntersectionObserver ?? globalThis.IntersectionObserver,
+    requestFrame: overrides.requestAnimationFrame
+      ?? windowRef.requestAnimationFrame?.bind(windowRef)
+      ?? globalThis.requestAnimationFrame?.bind(globalThis),
+    cancelFrame: overrides.cancelAnimationFrame
+      ?? windowRef.cancelAnimationFrame?.bind(windowRef)
+      ?? globalThis.cancelAnimationFrame?.bind(globalThis),
+  };
+}
+
+export async function createSceneShell(container, options = {}) {
+  requireContainer(container);
+
+  const environment = getEnvironment(container, options.environment);
+  const { documentRef, windowRef } = environment;
+  const fallback = options.fallback ?? DEFAULT_FALLBACK;
+
+  if (!supportsWebGL(documentRef)) {
+    return createFallbackShell(container, fallback);
+  }
+
+  let THREE;
+  let renderer;
+  try {
+    THREE = await (options.loadThree ?? loadVendoredThree)();
+    renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: "high-performance",
+    });
+  } catch {
+    renderer?.dispose?.();
+    return createFallbackShell(container, fallback);
+  }
+
+  const view = normalizedView(options.view);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(view.fov, 1, view.near, view.far);
+  const [targetX, targetY, targetZ] = view.target;
+  const initialOffset = {
+    x: view.position[0] - targetX,
+    y: view.position[1] - targetY,
+    z: view.position[2] - targetZ,
+  };
+  const initialDistance = Math.max(
+    0.25,
+    Math.hypot(initialOffset.x, initialOffset.y, initialOffset.z),
+  );
+  const initialOrbit = {
+    azimuth: Math.atan2(initialOffset.x, initialOffset.z),
+    polar: Math.acos(Math.max(-1, Math.min(1, initialOffset.y / initialDistance))),
+    distance: initialDistance,
+  };
+  const orbit = { ...initialOrbit };
+
+  const root = documentRef.createElement("section");
+  root.className = "three-d-shell";
+  const viewport = documentRef.createElement("div");
+  viewport.className = "three-d-viewport";
+  viewport.setAttribute("tabindex", "0");
+  viewport.setAttribute("role", "group");
+  viewport.setAttribute(
+    "aria-label",
+    options.label ?? "3D 장면. 방향키로 회전하고 더하기와 빼기로 확대하거나 축소합니다.",
+  );
+
+  const descriptionId = `three-d-description-${Math.random().toString(36).slice(2, 10)}`;
+  const description = documentRef.createElement("p");
+  description.className = "three-d-description";
+  description.setAttribute("id", descriptionId);
+  description.textContent = options.description
+    ?? "드래그하거나 방향키를 사용해 시점을 바꾸고, 휠 또는 확대·축소 버튼으로 거리를 조절할 수 있습니다.";
+  viewport.setAttribute("aria-describedby", descriptionId);
+  renderer.domElement.setAttribute?.("aria-hidden", "true");
+  renderer.domElement.setAttribute?.("tabindex", "-1");
+  viewport.append(renderer.domElement);
+
+  const controlBar = documentRef.createElement("div");
+  controlBar.className = "three-d-controls";
+  controlBar.setAttribute("role", "toolbar");
+  controlBar.setAttribute("aria-label", "3D 시점 조절");
+  const rotateLeft = createButton(documentRef, "왼쪽으로 회전", "↶");
+  const rotateRight = createButton(documentRef, "오른쪽으로 회전", "↷");
+  const zoomIn = createButton(documentRef, "확대", "+");
+  const zoomOut = createButton(documentRef, "축소", "−");
+  const reset = createButton(documentRef, "기본 시점으로 초기화", "시점 초기화");
+  controlBar.append(rotateLeft, rotateRight, zoomIn, zoomOut, reset);
+  root.append(viewport, controlBar, description);
+  container.replaceChildren(root);
+
+  const devicePixelRatio = windowRef.devicePixelRatio ?? globalThis.devicePixelRatio ?? 1;
+  renderer.setPixelRatio?.(Math.min(devicePixelRatio, 2));
+
+  let disposed = false;
+  let animating = Boolean(options.autoStart);
+  let pageVisible = !documentRef.hidden;
+  let inViewport = true;
+  let reducedMotion = false;
+  let frameId = null;
+  let lastFrameTime = 0;
+  let resizeObserver = null;
+  let intersectionObserver = null;
+  let dragging = false;
+  let previousPointer = null;
+  const listeners = [];
+
+  const listen = (target, type, listener, listenerOptions) => {
+    target?.addEventListener?.(type, listener, listenerOptions);
+    listeners.push([target, type, listener, listenerOptions]);
+  };
+
+  const applyCamera = () => {
+    const sinPolar = Math.sin(orbit.polar);
+    camera.position.set(
+      targetX + orbit.distance * sinPolar * Math.sin(orbit.azimuth),
+      targetY + orbit.distance * Math.cos(orbit.polar),
+      targetZ + orbit.distance * sinPolar * Math.cos(orbit.azimuth),
+    );
+    camera.lookAt(targetX, targetY, targetZ);
+  };
+
+  const renderOnce = () => {
+    if (disposed) return;
+    applyCamera();
+    renderer.render(scene, camera);
+  };
+
+  const shouldAnimate = () => (
+    !disposed && animating && pageVisible && inViewport && !reducedMotion
+  );
+
+  const stopFrame = () => {
+    if (frameId === null) return;
+    environment.cancelFrame?.(frameId);
+    frameId = null;
+  };
+
+  const runFrame = (time = 0) => {
+    frameId = null;
+    if (!shouldAnimate()) return;
+    const delta = lastFrameTime ? Math.min((time - lastFrameTime) / 1000, 0.1) : 0;
+    lastFrameTime = time;
+    options.onFrame?.({ time, delta, scene, camera, renderer });
+    renderOnce();
+    if (shouldAnimate()) frameId = environment.requestFrame?.(runFrame) ?? null;
+  };
+
+  const syncAnimation = () => {
+    if (!shouldAnimate()) {
+      stopFrame();
+      lastFrameTime = 0;
+      return;
+    }
+    if (frameId === null) frameId = environment.requestFrame?.(runFrame) ?? null;
+  };
+
+  const resize = () => {
+    if (disposed) return;
+    const rect = viewport.getBoundingClientRect?.();
+    const width = Math.max(1, Math.round(rect?.width || viewport.clientWidth || 1));
+    const height = Math.max(1, Math.round(rect?.height || viewport.clientHeight || width * 0.5625));
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    renderer.setSize(width, height, false);
+    renderOnce();
+  };
+
+  const rotateBy = (azimuthDelta = 0, polarDelta = 0) => {
+    orbit.azimuth += Number(azimuthDelta) || 0;
+    orbit.polar = Math.max(
+      0.12,
+      Math.min(Math.PI - 0.12, orbit.polar + (Number(polarDelta) || 0)),
+    );
+    renderOnce();
+  };
+
+  const zoomBy = (amount = 0) => {
+    const scale = Math.exp(Number(amount) || 0);
+    orbit.distance = Math.max(
+      initialDistance * 0.24,
+      Math.min(initialDistance * 4.5, orbit.distance * scale),
+    );
+    renderOnce();
+  };
+
+  const resetView = () => {
+    Object.assign(orbit, initialOrbit);
+    renderOnce();
+  };
+
+  const controls = Object.freeze({ rotateBy, zoomBy, resetView });
+
+  listen(rotateLeft, "click", () => rotateBy(-0.18));
+  listen(rotateRight, "click", () => rotateBy(0.18));
+  listen(zoomIn, "click", () => zoomBy(-0.16));
+  listen(zoomOut, "click", () => zoomBy(0.16));
+  listen(reset, "click", resetView);
+
+  listen(viewport, "keydown", (event) => {
+    const actions = {
+      ArrowLeft: () => rotateBy(-0.12),
+      ArrowRight: () => rotateBy(0.12),
+      ArrowUp: () => rotateBy(0, -0.1),
+      ArrowDown: () => rotateBy(0, 0.1),
+      "+": () => zoomBy(-0.14),
+      "=": () => zoomBy(-0.14),
+      "-": () => zoomBy(0.14),
+      _: () => zoomBy(0.14),
+      r: resetView,
+      R: resetView,
+    };
+    const action = actions[event.key];
+    if (!action) return;
+    event.preventDefault?.();
+    action();
+  });
+
+  listen(viewport, "wheel", (event) => {
+    event.preventDefault?.();
+    zoomBy(Math.sign(event.deltaY || 0) * 0.12);
+  }, { passive: false });
+
+  listen(viewport, "pointerdown", (event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    dragging = true;
+    previousPointer = { x: event.clientX ?? 0, y: event.clientY ?? 0 };
+    viewport.setPointerCapture?.(event.pointerId);
+  });
+  listen(viewport, "pointermove", (event) => {
+    if (!dragging || !previousPointer) return;
+    const next = { x: event.clientX ?? 0, y: event.clientY ?? 0 };
+    rotateBy((next.x - previousPointer.x) * 0.008, (next.y - previousPointer.y) * 0.008);
+    previousPointer = next;
+  });
+  const finishPointer = (event) => {
+    if (!dragging) return;
+    dragging = false;
+    previousPointer = null;
+    if (viewport.hasPointerCapture?.(event.pointerId)) {
+      viewport.releasePointerCapture?.(event.pointerId);
+    }
+  };
+  listen(viewport, "pointerup", finishPointer);
+  listen(viewport, "pointercancel", finishPointer);
+
+  const visibilityHandler = () => {
+    pageVisible = !documentRef.hidden;
+    syncAnimation();
+    if (pageVisible) renderOnce();
+  };
+  listen(documentRef, "visibilitychange", visibilityHandler);
+
+  if (environment.ResizeObserverClass) {
+    resizeObserver = new environment.ResizeObserverClass(resize);
+    resizeObserver.observe(viewport);
+  } else {
+    listen(windowRef, "resize", resize);
+  }
+
+  if (environment.IntersectionObserverClass) {
+    intersectionObserver = new environment.IntersectionObserverClass((entries) => {
+      const entry = entries.find((item) => item.target === root) ?? entries[0];
+      inViewport = Boolean(entry?.isIntersecting && entry.intersectionRatio > 0);
+      syncAnimation();
+      if (inViewport) renderOnce();
+    }, { rootMargin: "80px 0px", threshold: 0.01 });
+    intersectionObserver.observe(root);
+  }
+
+  const motionQuery = windowRef.matchMedia?.("(prefers-reduced-motion: reduce)");
+  if (motionQuery) {
+    reducedMotion = Boolean(motionQuery.matches);
+    const motionHandler = (event) => {
+      reducedMotion = Boolean(event.matches);
+      syncAnimation();
+      renderOnce();
+    };
+    listen(motionQuery, "change", motionHandler);
+  }
+
+  applyCamera();
+  resize();
+  syncAnimation();
+
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    stopFrame();
+    resizeObserver?.disconnect();
+    intersectionObserver?.disconnect();
+    for (const [target, type, listener, listenerOptions] of listeners.splice(0)) {
+      target?.removeEventListener?.(type, listener, listenerOptions);
+    }
+    disposeSceneResources(scene);
+    renderer.dispose();
+    renderer.forceContextLoss?.();
+    root.remove();
+  };
+
+  return {
+    kind: "three-d",
+    scene,
+    camera,
+    renderer,
+    controls,
+    setAnimating(next) {
+      animating = Boolean(next);
+      syncAnimation();
+      if (!animating) renderOnce();
+    },
+    renderOnce,
+    dispose,
+  };
+}
