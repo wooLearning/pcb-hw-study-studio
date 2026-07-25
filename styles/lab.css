@@ -119,7 +119,7 @@
   text-align: right;
 }
 
-.lab-control input {
+.lab-control input[type="range"] {
   width: 100%;
   height: 24px;
   margin: 0;
@@ -134,7 +134,7 @@
   cursor: pointer;
 }
 
-.lab-control input::-webkit-slider-thumb {
+.lab-control input[type="range"]::-webkit-slider-thumb {
   width: 20px;
   height: 20px;
   appearance: none;
@@ -145,14 +145,14 @@
   cursor: ew-resize;
 }
 
-.lab-control input::-moz-range-track {
+.lab-control input[type="range"]::-moz-range-track {
   height: 4px;
   border: 0;
   border-radius: 999px;
   background: #d2d7df;
 }
 
-.lab-control input::-moz-range-thumb {
+.lab-control input[type="range"]::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border: 3px solid var(--surface);
@@ -162,7 +162,7 @@
   cursor: ew-resize;
 }
 
-.lab-control input:focus-visible {
+.lab-control input[type="range"]:focus-visible {
   outline: 3px solid rgba(0, 113, 227, .68);
   outline-offset: 3px;
 }
@@ -198,7 +198,7 @@
     grid-template-columns: 1fr;
   }
 
-  .lab-control input {
+  .lab-control input[type="range"] {
     min-height: 44px;
   }
 }

@@ -222,7 +222,7 @@ test("reader and lab styles preserve keyboard, motion, and mobile accessibility"
     /@media\s*\(max-width:\s*720px\)\s*\{[\s\S]*?\.lesson-page,\s*\.tool-page\s*\{[^}]*width:\s*calc\(100%\s*-\s*30px\)/,
   );
   assert.match(css, /@media\s*\(max-width:\s*720px\)[\s\S]*?min-height:\s*44px/);
-  assert.match(labCss, /\.lab-control\s+input:focus-visible\s*\{[^}]*outline:/s);
+  assert.match(labCss, /\.lab-control\s+input\[type="range"\]:focus-visible\s*\{[^}]*outline:/s);
   assert.doesNotMatch(labCss, /repeating-linear-gradient|#04100d|scanline/i);
 });
 
@@ -240,4 +240,47 @@ test("print stylesheet emits clean article content and hides interactive chrome"
   );
   assert.match(css, /\.scope-frame\s*\{[^}]*display:\s*none\s*!important;/s);
   assert.match(css, /\.inline-figure\s+img,\s*\.lesson-figure\s+img\s*\{[^}]*max-width:\s*100%/s);
+});
+
+test("the 2D Lab plot uses a high-contrast light-theme palette without glow", async () => {
+  const registry = await readFile(new URL("../app/labs/registry.js", import.meta.url), "utf8");
+  const labCss = await readFile(new URL("../styles/lab.css", import.meta.url), "utf8");
+  const background = labCss.match(/\.scope-frame\s*\{[^}]*background:\s*(#[0-9a-f]{6})/is)?.[1];
+  const waveform = registry.match(/ctx\.strokeStyle\s*=\s*"(#[0-9a-f]{6})";/i)?.[1];
+  const luminance = (hex) => {
+    const channels = hex.slice(1).match(/.{2}/g).map((value) => {
+      const channel = Number.parseInt(value, 16) / 255;
+      return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+    });
+    return .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2];
+  };
+
+  assert.equal(background?.toLowerCase(), "#f4f7fb");
+  assert.equal(waveform?.toLowerCase(), "#0071e3");
+  assert.ok(
+    (luminance(background) + .05) / (luminance(waveform) + .05) >= 3,
+    "waveform must have at least 3:1 contrast against the plotting surface",
+  );
+  assert.match(registry, /ctx\.strokeStyle\s*=\s*"rgba\(29,\s*29,\s*31,\s*\.12\)"/);
+  assert.doesNotMatch(registry, /#79eeab|rgba\(121,\s*238,\s*171|shadowBlur|shadowColor/i);
+});
+
+test("print keeps Lab evidence while hiding only interactive controls", async () => {
+  const css = await readFile(new URL("../styles/print.css", import.meta.url), "utf8");
+
+  assert.doesNotMatch(css, /\.lab-controls,\s*\.lab-readout\s*\{[^}]*display:\s*none/s);
+  assert.match(
+    css,
+    /\.lab-readout\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s,
+  );
+  assert.match(css, /\.lab-readout\s+span\s*\{[^}]*border:\s*1px\s+solid\s+#999/s);
+  assert.match(css, /\.lab-readout\s+(?:small|strong)[\s\S]*?color:\s*#000\s*!important;/);
+});
+
+test("Lab range styling does not capture future input types", async () => {
+  const css = await readFile(new URL("../styles/lab.css", import.meta.url), "utf8");
+
+  assert.match(css, /\.lab-control\s+input\[type="range"\]\s*\{/);
+  assert.match(css, /\.lab-control\s+input\[type="range"\]:focus-visible\s*\{/);
+  assert.doesNotMatch(css, /\.lab-control\s+input(?!\[type="range"\])/);
 });

@@ -30,8 +30,7 @@ body {
 .completion-card,
 .lesson-nav,
 .drawer-shade,
-.lab-controls,
-.lab-readout {
+.lab-controls {
   display: none !important;
 }
 
@@ -170,6 +169,27 @@ body {
 
 .scope-frame {
   display: none !important;
+}
+
+.lab-readout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6pt;
+  margin-top: 10pt;
+}
+
+.lab-readout span {
+  padding: 8pt;
+  border: 1px solid #999;
+  background: #fff !important;
+}
+
+.lab-readout small,
+.lab-readout strong {
+  overflow: visible;
+  color: #000 !important;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .lab-note {

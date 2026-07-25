@@ -182,7 +182,7 @@ function canvasPlot(canvas, plotter) {
   if (!ctx) throw new Error("Lab canvas requires a 2D context");
   ctx.scale(ratio, ratio);
   ctx.clearRect(0, 0, width, height);
-  ctx.strokeStyle = "rgba(121, 238, 171, .12)";
+  ctx.strokeStyle = "rgba(29, 29, 31, .12)";
   ctx.lineWidth = 1;
   for (let i = 1; i < 8; i += 1) {
     ctx.beginPath(); ctx.moveTo((width / 8) * i, 0); ctx.lineTo((width / 8) * i, height); ctx.stroke();
@@ -190,9 +190,7 @@ function canvasPlot(canvas, plotter) {
   for (let i = 1; i < 5; i += 1) {
     ctx.beginPath(); ctx.moveTo(0, (height / 5) * i); ctx.lineTo(width, (height / 5) * i); ctx.stroke();
   }
-  ctx.shadowBlur = 12;
-  ctx.shadowColor = "#79eeab";
-  ctx.strokeStyle = "#79eeab";
+  ctx.strokeStyle = "#0071e3";
   ctx.lineWidth = 2.2;
   ctx.beginPath();
   for (let px = 0; px <= width; px += 2) {
