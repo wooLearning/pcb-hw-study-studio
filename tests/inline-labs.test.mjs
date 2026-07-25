@@ -102,7 +102,7 @@ test("every lab exposes an independent mount and dispose lifecycle", () => {
     const first = getLab(id);
     const second = getLab(id);
     assert.notEqual(first, second, `${id} independent instance`);
-    assert.equal(first.kind, "two-d", `${id} kind`);
+    assert.equal(first.kind, id.endsWith("-3d") ? "three-d" : "two-d", `${id} kind`);
     assert.equal(typeof first.mount, "function", `${id} mount`);
     assert.equal(typeof first.dispose, "function", `${id} dispose`);
     assert.ok(first.title.length > 0, `${id} title`);

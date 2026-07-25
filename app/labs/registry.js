@@ -1,5 +1,6 @@
 import { aliasFrequency, capacitorImpedance, dbFromRatio, rcStep, reflectionCoefficient } from "./math.js";
 import { clamp, escapeHtml, formatNumber } from "../utils.js";
+import { createReturnPathLab } from "./three-d/return-path-lab.js";
 
 const configs = {
   "db-scale": {
@@ -170,7 +171,14 @@ const configs = {
   },
 };
 
-export const labIds = Object.freeze(Object.keys(configs));
+const threeDLabFactories = Object.freeze({
+  "return-path-3d": createReturnPathLab,
+});
+
+export const labIds = Object.freeze([
+  ...Object.keys(configs),
+  ...Object.keys(threeDLabFactories),
+]);
 
 function canvasPlot(canvas, plotter) {
   const ratio = Math.max(1, globalThis.devicePixelRatio ?? 1);
@@ -265,6 +273,9 @@ function mountConfiguredLab(config, host, id) {
 }
 
 export function getLab(id) {
+  const threeDFactory = threeDLabFactories[id];
+  if (threeDFactory) return threeDFactory();
+
   const config = configs[id];
   if (!config) return null;
 

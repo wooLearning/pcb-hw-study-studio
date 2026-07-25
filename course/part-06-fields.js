@@ -1,5 +1,24 @@
 import { conceptLesson, part } from "./helpers.js";
 
+function withReturnPathComparison(lesson) {
+  return {
+    ...lesson,
+    blocks: lesson.blocks.map((block) => block.type === "principle"
+      ? {
+          ...block,
+          segments: [
+            { kind: "paragraph", text: block.body },
+            {
+              kind: "lab",
+              id: "return-path-3d",
+              title: "연속 기준면과 분할된 기준면 비교",
+            },
+          ],
+        }
+      : block),
+  };
+}
+
 const lessons = [
   conceptLesson({
     id: "electric-field",
@@ -66,7 +85,7 @@ const lessons = [
     failure: "신호 트레이스만 최적화하고 귀환면과 유전체 구조를 부차적으로 보면 전송선 임피던스와 EMC의 핵심 경로를 잃는다.",
     checkpoint: "마이크로스트립에서 전력이 주로 어느 공간을 통해 진행하며 기준면이 왜 필수인지 말할 수 있는가?",
   }),
-  conceptLesson({
+  withReturnPathComparison(conceptLesson({
     id: "return-path",
     title: "귀환 전류는 임피던스를 따른다",
     summary: "저주파 저항 최소 경로와 고주파 인덕턴스 최소 경로의 차이를 이해한다.",
@@ -83,7 +102,7 @@ const lessons = [
     measure: "근접장 프로브로 트레이스와 슬롯 주변을 비교하거나, 기준면 우회 전후의 수신단 오버슈트와 방사 변화를 측정한다.",
     failure: "‘접지는 어디든 0 V’라는 DC 관점으로 신호를 분할면 위에 라우팅하면 기능은 동작해도 EMC와 지터가 나빠질 수 있다.",
     checkpoint: "신호가 L1에서 L3로 비아 전환하고 기준면도 바뀔 때 귀환 전류가 건널 수 있는 구조를 그릴 수 있는가?",
-  }),
+  })),
 ];
 
 export const part06 = part(6, "fields", "전자기학의 물리 그림", "전압·전류를 공간의 장과 에너지로 확장한다", lessons, "blue");

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { getLab, labIds } from "../app/labs/registry.js";
 
 class FakeNode {
   constructor(tagName, ownerDocument) {
@@ -1489,4 +1490,285 @@ test("geometry metadata states coordinate and excitation assumptions without sol
   );
   assert.equal(magnetic.direction.assumption, "conventional-current-flows-along-+x");
   assert.equal(magnetic.direction.sense, "positive-rotation-about-x");
+});
+
+test("return path lab declares controls, explanation, and fallback", () => {
+  const lab = getLab("return-path-3d");
+
+  assert.equal(lab.kind, "three-d");
+  assert.deepEqual(lab.controls.map((control) => control.id), [
+    "frequency",
+    "show-e",
+    "show-h",
+    "show-current",
+    "reset-view",
+  ]);
+  assert.match(lab.fallback.src, /return-path-continuous-vs-split\.png$/);
+  assert.match(lab.fallback.alt, /연속 기준면.*분할 기준면/);
+  assert.match(lab.fallback.explanation, /귀환|리턴/);
+  assert.match(lab.disclaimer, /정성적 학습 모델/);
+  assert.ok(labIds.includes("return-path-3d"));
+});
+
+test("return path lab instances keep independent lifecycle state", () => {
+  const first = getLab("return-path-3d");
+  const second = getLab("return-path-3d");
+
+  assert.notStrictEqual(first, second);
+  assert.equal(typeof first.mount, "function");
+  assert.equal(typeof first.dispose, "function");
+  assert.equal(typeof first.describe, "function");
+  first.dispose();
+  second.dispose();
+});
+
+test("return path model narrows continuous return current and explains split-plane detour", async () => {
+  const { createReturnPathModel } = await import("../app/labs/three-d/return-path-lab.js");
+  const low = createReturnPathModel({
+    frequencyHz: 1e6,
+    showE: true,
+    showH: true,
+    showCurrent: true,
+  });
+  const high = createReturnPathModel({
+    frequencyHz: 1e10,
+    showE: false,
+    showH: true,
+    showCurrent: true,
+  });
+
+  assert.ok(high.continuous.returnProfile.spread < low.continuous.returnProfile.spread);
+  assert.ok(high.split.loopAreaFactor > high.continuous.loopAreaFactor);
+  assert.equal(high.layers.e, false);
+  assert.equal(high.layers.h, true);
+  assert.equal(high.layers.current, true);
+  assert.match(high.caption, /10 GHz/);
+  assert.match(high.caption, /신호 바로 아래/);
+  assert.match(high.caption, /분할.*우회.*루프 면적/);
+  assert.match(high.disclaimer, /정성적 학습 모델/);
+});
+
+test("split-plane field endpoints and return path terminate on copper instead of crossing the slot", async () => {
+  const { createReturnPathModel } = await import("../app/labs/three-d/return-path-lab.js");
+  const model = createReturnPathModel({ frequencyHz: 1e9 });
+  const gapHalf = model.split.stack.splitPlane.gap.widthM / 2;
+  const splitEndpoints = model.split.eField.lines.map(
+    (line) => line.points.at(-1).positionM,
+  );
+
+  assert.ok(splitEndpoints.every(({ x }) => Math.abs(x) > gapHalf));
+  assert.ok(model.continuous.eField.lines.every(
+    (line) => line.points.at(-1).positionM.x === 0,
+  ));
+  assert.ok(model.split.returnDetourM.some(
+    ({ z }) => Math.abs(z) >= model.split.stack.dimensions.widthM * 0.35,
+  ));
+  assert.equal(model.split.returnDirection, "-x");
+});
+
+test("return path lab source isolates viewport failures and guards async disposal races", async () => {
+  const source = await readFile(
+    new URL("../app/labs/three-d/return-path-lab.js", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(source, /Promise\.allSettled/);
+  assert.match(source, /epoch/);
+  assert.match(source, /disposed/);
+  assert.match(source, /continuous/);
+  assert.match(source, /split/);
+  assert.match(source, /createSceneShell/);
+  assert.match(source, /createPcbStack/);
+  assert.match(source, /createFieldLoops/);
+  assert.match(source, /createReturnCurrentProfile/);
+  assert.doesNotMatch(source, /https?:\/\/|cdn|unpkg|jsdelivr/i);
+});
+
+test("return path lesson embeds the 3d comparison as a structured segment", async () => {
+  const { part06 } = await import("../course/part-06-fields.js");
+  const lesson = part06.lessons.find(({ id }) => id === "return-path");
+  const segments = lesson.blocks.flatMap((block) => block.segments ?? []);
+  const matching = segments.filter(
+    (segment) => segment.kind === "lab" && segment.id === "return-path-3d",
+  );
+
+  assert.equal(matching.length, 1);
+  assert.equal(matching[0].title, "연속 기준면과 분할된 기준면 비교");
+});
+
+test("return path lab control state updates both view models, caption, and reset", async () => {
+  const { createReturnPathLab } = await import("../app/labs/three-d/return-path-lab.js");
+  const documentRef = createFakeDocument();
+  const container = new FakeNode("div", documentRef);
+  const resets = [];
+  const updates = [];
+  const lab = createReturnPathLab({
+    createShell: async () => ({
+      kind: "three-d",
+      controls: {
+        resetView() {
+          resets.push("reset");
+        },
+      },
+      renderOnce() {},
+      dispose() {},
+    }),
+    buildScene: async (_shell, model) => ({
+      update(next) {
+        updates.push({ topology: model.topology, model: next });
+      },
+      dispose() {},
+    }),
+  });
+
+  await lab.mount(container);
+  const nodes = walk(container);
+  const frequency = nodes.find(
+    (node) => node.getAttribute("data-control-id") === "frequency",
+  );
+  const showE = nodes.find(
+    (node) => node.getAttribute("data-control-id") === "show-e",
+  );
+  const reset = nodes.find(
+    (node) => node.getAttribute("data-control-id") === "reset-view",
+  );
+  const caption = nodes.find((node) => node.className === "return-path-caption");
+
+  frequency.value = "10";
+  frequency.dispatchEvent({ type: "input", target: frequency, currentTarget: frequency });
+  showE.checked = false;
+  showE.dispatchEvent({ type: "change", target: showE, currentTarget: showE });
+  reset.dispatchEvent({ type: "click", target: reset, currentTarget: reset });
+
+  assert.match(caption.textContent, /10 GHz/);
+  assert.equal(updates.at(-1).model.layers.e, false);
+  assert.deepEqual(
+    [...new Set(updates.slice(-2).map(({ topology }) => topology))].sort(),
+    ["continuous", "split"],
+  );
+  assert.equal(resets.length, 2);
+  lab.dispose();
+});
+
+test("return path lab disposes late scene shells after route teardown", async () => {
+  const { createReturnPathLab } = await import("../app/labs/three-d/return-path-lab.js");
+  const documentRef = createFakeDocument();
+  const container = new FakeNode("div", documentRef);
+  const pending = [];
+  let shellDisposals = 0;
+  let buildCount = 0;
+  const lab = createReturnPathLab({
+    createShell: () => new Promise((resolve) => pending.push(resolve)),
+    buildScene: async () => {
+      buildCount += 1;
+      return { update() {}, dispose() {} };
+    },
+  });
+
+  const mounting = lab.mount(container);
+  lab.dispose();
+  for (const resolve of pending) {
+    resolve({
+      kind: "three-d",
+      controls: {},
+      renderOnce() {},
+      dispose() {
+        shellDisposals += 1;
+      },
+    });
+  }
+  await mounting;
+
+  assert.equal(shellDisposals, 2);
+  assert.equal(buildCount, 0);
+  assert.equal(container.children.length, 0);
+});
+
+test("return path lab does not resurrect fallbacks after a late scene-build failure", async () => {
+  const { createReturnPathLab } = await import("../app/labs/three-d/return-path-lab.js");
+  const documentRef = createFakeDocument();
+  const container = new FakeNode("div", documentRef);
+  const pendingBuilds = [];
+  let fallbackCount = 0;
+  const lab = createReturnPathLab({
+    createShell: async () => ({
+      kind: "three-d",
+      controls: {},
+      renderOnce() {},
+      dispose() {},
+    }),
+    buildScene: () => new Promise((resolve, reject) => {
+      pendingBuilds.push({ resolve, reject });
+    }),
+    renderFallback: () => {
+      fallbackCount += 1;
+      return { dispose() {} };
+    },
+  });
+
+  const mounting = lab.mount(container);
+  while (pendingBuilds.length < 2) await Promise.resolve();
+  lab.dispose();
+  for (const pending of pendingBuilds) pending.reject(new Error("late scene failure"));
+  await mounting;
+
+  assert.equal(fallbackCount, 0);
+  assert.equal(container.children.length, 0);
+});
+
+test("return path viewports isolate a failed shell from its successful sibling", async () => {
+  const { createReturnPathLab } = await import("../app/labs/three-d/return-path-lab.js");
+  const documentRef = createFakeDocument();
+  const container = new FakeNode("div", documentRef);
+  let shellCount = 0;
+  let builtCount = 0;
+  let fallbackCount = 0;
+  let fallbackDisposeCount = 0;
+  const lab = createReturnPathLab({
+    createShell: async () => {
+      shellCount += 1;
+      if (shellCount === 1) throw new Error("continuous renderer failed");
+      return {
+        kind: "three-d",
+        controls: {},
+        renderOnce() {},
+        dispose() {},
+      };
+    },
+    buildScene: async () => {
+      builtCount += 1;
+      return { update() {}, dispose() {} };
+    },
+    renderFallback: () => {
+      fallbackCount += 1;
+      return {
+        dispose() {
+          fallbackDisposeCount += 1;
+        },
+      };
+    },
+  });
+
+  await lab.mount(container);
+  assert.equal(shellCount, 2);
+  assert.equal(builtCount, 1);
+  assert.equal(fallbackCount, 1);
+
+  lab.dispose();
+  assert.equal(fallbackDisposeCount, 1);
+});
+
+test("return path controls provide touch targets, focus states, and mobile stacking", async () => {
+  const css = await readFile(new URL("../styles/three-d.css", import.meta.url), "utf8");
+  const printCss = await readFile(new URL("../styles/print.css", import.meta.url), "utf8");
+
+  assert.match(css, /\.return-path-controls/);
+  assert.match(css, /\.return-path-reset[\s\S]*min-height:\s*44px/);
+  assert.match(css, /\.return-path-toggle[\s\S]*min-height:\s*44px/);
+  assert.match(css, /\.return-path-(?:reset|controls)[\s\S]*:focus-visible/);
+  assert.match(css, /@media\s*\(max-width:\s*520px\)[\s\S]*\.return-path-comparison[\s\S]*grid-template-columns:\s*1fr/);
+  assert.match(
+    printCss,
+    /\.return-path-controls[\s\S]*?\{[^}]*display:\s*none\s*!important;/,
+  );
 });
