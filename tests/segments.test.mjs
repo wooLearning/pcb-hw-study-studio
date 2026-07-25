@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renderSegments } from "../app/render/segments.js";
+import { renderSegments, segmentsToText } from "../app/render/segments.js";
 import { renderBlock } from "../app/render/blocks.js";
 import { block } from "../course/helpers.js";
 
@@ -73,6 +73,56 @@ test("renderSegments rejects malformed and unsupported segments", () => {
   }
 });
 
+test("renderSegments throws stable TypeErrors for malformed fields in every segment kind", () => {
+  const invalidSegments = [
+    [{ kind: "paragraph" }, "paragraph text must be a non-empty string"],
+    [{ kind: "paragraph", text: 42 }, "paragraph text must be a non-empty string"],
+    [{ kind: "bullets" }, "bullets items must be a non-empty array of strings"],
+    [{ kind: "bullets", items: ["valid", 42] }, "bullets items must be a non-empty array of strings"],
+    [{ kind: "checklist" }, "checklist items must be a non-empty array of strings"],
+    [{ kind: "checklist", items: "item" }, "checklist items must be a non-empty array of strings"],
+    [{ kind: "equation", label: "옴의 법칙" }, "equation expression must be a non-empty string"],
+    [{ kind: "equation", expression: 42, label: "옴의 법칙" }, "equation expression must be a non-empty string"],
+    [{ kind: "equation", expression: "V = IR" }, "equation label must be a non-empty string"],
+    [{ kind: "equation", expression: "V = IR", label: 42 }, "equation label must be a non-empty string"],
+    [{ kind: "figure", alt: "전기장 선" }, "figure src must be a non-empty string"],
+    [{ kind: "figure", src: 42, alt: "전기장 선" }, "figure src must be a non-empty string"],
+    [{ kind: "figure", src: "field.svg" }, "figure alt must be a non-empty string"],
+    [{ kind: "figure", src: "field.svg", alt: 42 }, "figure alt must be a non-empty string"],
+    [{ kind: "lab", title: "전기장 실험" }, "lab id must be a non-empty string"],
+    [{ kind: "lab", id: 42, title: "전기장 실험" }, "lab id must be a non-empty string"],
+    [{ kind: "lab", id: "field-lab" }, "lab title must be a non-empty string"],
+    [{ kind: "lab", id: "field-lab", title: 42 }, "lab title must be a non-empty string"],
+    [{ kind: "note" }, "note text must be a non-empty string"],
+    [{ kind: "note", text: 42 }, "note text must be a non-empty string"],
+  ];
+
+  for (const [segment, message] of invalidSegments) {
+    assert.throws(() => renderSegments([segment]), {
+      name: "TypeError",
+      message,
+    });
+  }
+});
+
+test("segmentsToText projects all visible segment content in reading order", () => {
+  const text = segmentsToText([
+    { kind: "paragraph", text: "공간의 상태" },
+    { kind: "bullets", items: ["단위 확인", "방향 확인"] },
+    { kind: "equation", expression: "V = IR", label: "옴의 법칙" },
+    { kind: "note", title: "주의", text: "극성을 확인한다." },
+    { kind: "figure", src: "field.svg", alt: "전기장 선", caption: "점전하의 장" },
+    { kind: "lab", id: "field-lab", title: "전기장 실험" },
+    { kind: "checklist", items: ["연결 확인", "측정 확인"] },
+  ]);
+
+  assert.equal(
+    text,
+    "공간의 상태 단위 확인 방향 확인 V = IR 옴의 법칙 주의 극성을 확인한다. 전기장 선 점전하의 장 전기장 실험 연결 확인 측정 확인",
+  );
+  assert.equal(segmentsToText([{ kind: "note", text: "기본 제목" }]), "참고 기본 제목");
+});
+
 test("renderBlock prefers segments and keeps legacy body fallback", () => {
   const rich = renderBlock({
     type: "principle",
@@ -105,5 +155,10 @@ test("block helper passes segments through without changing legacy calls", () =>
     body: "대체 본문",
     emphasis: true,
     segments,
+  });
+  assert.deepEqual(block("answer", "답", "null extra", null), {
+    type: "answer",
+    title: "답",
+    body: "null extra",
   });
 });

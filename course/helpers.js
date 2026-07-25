@@ -1,13 +1,4 @@
-export const block = (type, title, body, extra = {}) => {
-  const { segments, ...metadata } = extra;
-  return {
-    type,
-    title,
-    body,
-    ...metadata,
-    ...(segments === undefined ? {} : { segments }),
-  };
-};
+export const block = (type, title, body, extra = {}) => ({ type, title, body, ...(extra ?? {}) });
 
 export function lesson(id, title, summary, blocks, options = {}) {
   return {
