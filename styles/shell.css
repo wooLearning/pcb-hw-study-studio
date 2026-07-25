@@ -486,3 +486,16 @@
     transform: translateX(0);
   }
 }
+
+@media print {
+  .global-bar,
+  .course-rail,
+  .page-outline {
+    display: none !important;
+  }
+
+  .reader-shell {
+    display: block;
+    padding: 0;
+  }
+}

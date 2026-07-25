@@ -7,8 +7,41 @@ test("the shell uses course, reader, and page-outline regions", async () => {
   assert.match(html, /id="course-rail"/);
   assert.match(html, /id="lesson-stage"/);
   assert.match(html, /id="page-outline"/);
+  assert.match(html, /id="command-search"/);
+  assert.match(html, /<script type="module" src="app\/bootstrap\.js"><\/script>/);
   assert.doesNotMatch(html, /id="lab-dock"/);
   assert.doesNotMatch(html, /LAB ONLINE|LAB DOCK|NO ACTIVE SIGNAL/);
+});
+
+test("bootstrap does not query or activate removed shell controls", async () => {
+  const bootstrap = await readFile(new URL("../app/bootstrap.js", import.meta.url), "utf8");
+  for (const selector of [
+    "lab-dock",
+    "lab-stage",
+    "lab-close",
+    "theme-toggle",
+    "top-progress",
+  ]) {
+    assert.doesNotMatch(bootstrap, new RegExp(`["']#${selector}["']`));
+  }
+  assert.doesNotMatch(bootstrap, /["']lab-open["']/);
+  assert.doesNotMatch(bootstrap, /\bmountLab\b/);
+});
+
+test("reader print styles remove navigation chrome and collapse the shell", async () => {
+  const shellCss = await readFile(new URL("../styles/shell.css", import.meta.url), "utf8");
+  const printStart = shellCss.indexOf("@media print");
+
+  assert.notEqual(printStart, -1, "missing @media print rules");
+  const printCss = shellCss.slice(printStart);
+  assert.match(
+    printCss,
+    /\.global-bar,\s*\.course-rail,\s*\.page-outline\s*\{[^}]*display:\s*none\s*!important;/,
+  );
+  assert.match(
+    printCss,
+    /\.reader-shell\s*\{[^}]*display:\s*block;[^}]*padding:\s*0;/,
+  );
 });
 
 test("the document ships the light textbook theme", async () => {
