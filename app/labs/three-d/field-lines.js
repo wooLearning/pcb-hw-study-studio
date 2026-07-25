@@ -19,8 +19,12 @@ function deepFreeze(value) {
   return Object.freeze(value);
 }
 
-function point(x, y, z) {
+function positionM(x, y, z) {
   return { x, y, z };
+}
+
+function fieldPoint(x, y, z) {
+  return { positionM: positionM(x, y, z) };
 }
 
 function requireOptions(options, functionName) {
@@ -35,45 +39,155 @@ function requirePositiveFinite(value, name) {
   }
 }
 
+function requireFinite(value, name) {
+  if (!Number.isFinite(value)) {
+    throw new TypeError(`${name} must be a finite number`);
+  }
+}
+
 function requireIntegerRange(value, name, minimum, maximum) {
   if (!Number.isInteger(value) || value < minimum || value > maximum) {
     throw new TypeError(`${name} must be an integer from ${minimum} to ${maximum}`);
   }
 }
 
+function copyPosition(value, name) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError(`${name} must be an {x, y, z} object`);
+  }
+  for (const axis of ["x", "y", "z"]) {
+    requireFinite(value[axis], `${name}.${axis}`);
+  }
+  return positionM(value.x, value.y, value.z);
+}
+
+function validateFieldDimensions(dimensions) {
+  if (dimensions === null || typeof dimensions !== "object" || Array.isArray(dimensions)) {
+    throw new TypeError("dimensions must be an object");
+  }
+  for (const name of [
+    "lengthM",
+    "widthM",
+    "traceWidthM",
+    "traceThicknessM",
+  ]) {
+    requirePositiveFinite(dimensions[name], name);
+  }
+  for (const name of ["traceSurfaceYM", "referenceSurfaceYM"]) {
+    requireFinite(dimensions[name], name);
+  }
+  if (dimensions.traceSurfaceYM === dimensions.referenceSurfaceYM) {
+    throw new TypeError("traceSurfaceYM and referenceSurfaceYM must differ");
+  }
+  if (dimensions.traceWidthM > dimensions.widthM) {
+    throw new TypeError("traceWidthM must not exceed widthM");
+  }
+  requireIntegerRange(dimensions.samples, "samples", 8, 256);
+  const originM = copyPosition(dimensions.originM, "originM");
+  const currentCenterM = copyPosition(dimensions.currentCenterM, "currentCenterM");
+  const awayFromReference = Math.sign(
+    dimensions.traceSurfaceYM - dimensions.referenceSurfaceYM,
+  );
+  const expectedCurrentCenterYM = dimensions.traceSurfaceYM
+    + awayFromReference * dimensions.traceThicknessM / 2;
+  const alignmentTolerance = Number.EPSILON * Math.max(
+    1,
+    Math.abs(expectedCurrentCenterYM),
+    Math.abs(currentCenterM.y),
+  ) * 8;
+  if (Math.abs(currentCenterM.y - expectedCurrentCenterYM) > alignmentTolerance) {
+    throw new TypeError("currentCenterM.y must align with the trace center");
+  }
+
+  return {
+    lengthM: dimensions.lengthM,
+    widthM: dimensions.widthM,
+    traceWidthM: dimensions.traceWidthM,
+    traceSurfaceYM: dimensions.traceSurfaceYM,
+    referenceSurfaceYM: dimensions.referenceSurfaceYM,
+    traceThicknessM: dimensions.traceThicknessM,
+    originM,
+    currentCenterM,
+    samples: dimensions.samples,
+  };
+}
+
 function electricLines(count, dimensions) {
-  const { widthM, heightM, samples } = dimensions;
+  const {
+    widthM,
+    traceWidthM,
+    traceSurfaceYM,
+    referenceSurfaceYM,
+    currentCenterM,
+    samples,
+  } = dimensions;
   return Array.from({ length: count }, (_, lineIndex) => {
     const offset = count === 1 ? 0 : (lineIndex / (count - 1)) * 2 - 1;
+    const startZM = currentCenterM.z + offset * traceWidthM * 0.45;
+    const endZM = currentCenterM.z + offset * widthM * 0.45;
     const points = Array.from({ length: samples }, (__, sampleIndex) => {
       const progress = sampleIndex / (samples - 1);
       const fan = progress * progress;
-      const z = offset * widthM * (0.06 + 0.39 * fan);
-      return point(0, heightM * (0.5 - progress), z);
+      const y = sampleIndex === 0
+        ? traceSurfaceYM
+        : sampleIndex === samples - 1
+          ? referenceSurfaceYM
+          : traceSurfaceYM + (referenceSurfaceYM - traceSurfaceYM) * progress;
+      const z = startZM + (endZM - startZM) * fan;
+      return fieldPoint(currentCenterM.x, y, z);
     });
     return {
       id: `e-field-${lineIndex + 1}`,
       closed: false,
+      startSurface: "signal-trace",
+      endSurface: "reference-plane",
       points,
     };
   });
 }
 
 function magneticLines(count, dimensions) {
-  const { lengthM, widthM, heightM, samples } = dimensions;
+  const {
+    lengthM,
+    widthM,
+    traceWidthM,
+    traceThicknessM,
+    traceSurfaceYM,
+    referenceSurfaceYM,
+    currentCenterM,
+    samples,
+  } = dimensions;
+  const signalReferenceGapM = Math.abs(traceSurfaceYM - referenceSurfaceYM);
+  const radiusYM = Math.max(traceThicknessM, signalReferenceGapM * 0.35);
+  const radiusZM = Math.min(
+    widthM * 0.2,
+    Math.max(traceWidthM * 0.8, signalReferenceGapM * 0.6),
+  );
+
   return Array.from({ length: count }, (_, lineIndex) => {
     const progress = count === 1 ? 0.5 : lineIndex / (count - 1);
-    const x = lengthM * (progress - 0.5) * 0.8;
-    const radiusY = heightM * 0.72;
-    const radiusZ = Math.min(widthM * 0.2, heightM * 1.6);
+    const centerM = positionM(
+      currentCenterM.x + lengthM * (progress - 0.5) * 0.8,
+      currentCenterM.y,
+      currentCenterM.z,
+    );
     const points = Array.from({ length: samples }, (__, sampleIndex) => {
       const angle = (sampleIndex / samples) * Math.PI * 2;
-      return point(x, Math.cos(angle) * radiusY, Math.sin(angle) * radiusZ);
+      return fieldPoint(
+        centerM.x,
+        centerM.y + Math.cos(angle) * radiusYM,
+        centerM.z + Math.sin(angle) * radiusZM,
+      );
     });
-    points.push({ ...points[0] });
+    points.push(fieldPoint(
+      points[0].positionM.x,
+      points[0].positionM.y,
+      points[0].positionM.z,
+    ));
     return {
       id: `h-field-${lineIndex + 1}`,
       closed: true,
+      centerM,
       points,
     };
   });
@@ -81,20 +195,14 @@ function magneticLines(count, dimensions) {
 
 export function createFieldLoops(options) {
   requireOptions(options, "createFieldLoops");
-  const { kind, count, dimensions } = options;
+  const { kind, count } = options;
   if (kind !== "E" && kind !== "H") {
     throw new TypeError('kind must be either "E" or "H"');
   }
   requireIntegerRange(count, "count", 1, 64);
-  if (dimensions === null || typeof dimensions !== "object" || Array.isArray(dimensions)) {
-    throw new TypeError("dimensions must be an object");
-  }
-  for (const name of ["lengthM", "widthM", "heightM"]) {
-    requirePositiveFinite(dimensions[name], name);
-  }
-  requireIntegerRange(dimensions.samples, "samples", 8, 256);
-
+  const dimensions = validateFieldDimensions(options.dimensions);
   const isElectric = kind === "E";
+
   return deepFreeze({
     kind: "field-lines",
     fieldKind: kind,
@@ -102,11 +210,25 @@ export function createFieldLoops(options) {
     label: `정성적 학습 모델 · ${kind}장`,
     disclaimer: "이 장 경로는 방향과 공간 관계를 설명하는 정성적 학습 모델이며 Maxwell 방정식의 정량 해석 결과가 아닙니다.",
     unit: "m",
+    unitContract: "모든 좌표 객체의 positionM/originM/centerM과 M 접미사 치수는 변환 없이 미터 단위입니다.",
     coordinateSystem: {
-      x: "signal-propagation",
-      y: "stack-height",
-      z: "transverse-width",
+      unit: "m",
       handedness: "right-handed",
+      originM: { ...dimensions.originM },
+      axes: {
+        x: { role: "signal-propagation", positive: "+x" },
+        y: { role: "stack-height", positive: "top-layer" },
+        z: { role: "transverse-width", positive: "+z" },
+      },
+    },
+    currentAxis: {
+      originM: { ...dimensions.currentCenterM },
+      direction: { x: 1, y: 0, z: 0 },
+    },
+    dimensions: {
+      ...dimensions,
+      originM: { ...dimensions.originM },
+      currentCenterM: { ...dimensions.currentCenterM },
     },
     direction: isElectric
       ? {
@@ -160,24 +282,19 @@ export function createReturnCurrentProfile(options) {
   const halfSamples = (sampleCount - 1) / 2;
   const frequencyFactor = Math.log10(1 + frequencyHz / 1e6);
   const concentration = 2.5 + frequencyFactor * 0.7;
+  const spread = widthM / concentration;
   const unnormalized = Array.from({ length: sampleCount }, (_, index) => {
     const normalizedPosition = (index - halfSamples) / halfSamples;
-    const positionM = normalizedPosition * widthM * 0.5;
+    const position = normalizedPosition * widthM * 0.5;
     const normalizedDistance = normalizedPosition * concentration * 0.5;
     const weight = Math.exp(-0.5 * normalizedDistance ** 2);
-    return { normalizedPosition, positionM, weight };
+    return { positionM: position, weight };
   });
   const weightSum = unnormalized.reduce((sum, entry) => sum + entry.weight, 0);
-  const points = unnormalized.map(({ positionM, weight }) => ({
-    positionM,
+  const points = unnormalized.map(({ positionM: position, weight }) => ({
+    positionM: position,
     weight: weight / weightSum,
   }));
-  const normalizedVariance = unnormalized.reduce((sum, entry) => {
-    const weight = entry.weight / weightSum;
-    const normalizedHalfPosition = entry.normalizedPosition * 0.5;
-    return sum + weight * normalizedHalfPosition ** 2;
-  }, 0);
-  const spread = Math.sqrt(normalizedVariance) * widthM;
 
   return deepFreeze({
     kind: "return-current-profile",
@@ -193,5 +310,6 @@ export function createReturnCurrentProfile(options) {
     widthM,
     points,
     spread,
+    spreadDefinition: "nominal-gaussian-sigma",
   });
 }

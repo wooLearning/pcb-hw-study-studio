@@ -861,9 +861,13 @@ test("pcb stack exposes named learning primitives with explicit units, colors, a
     assert.equal(primitive.unit, "m");
     assert.match(primitive.color, /^#[0-9a-f]{6}$/i);
     assert.equal(primitive.geometry.kind, "box");
-    assert.equal(primitive.geometry.center.length, 3);
-    assert.equal(primitive.geometry.size.length, 3);
-    assert.ok(primitive.geometry.size.every((value) => Number.isFinite(value) && value > 0));
+    assert.deepEqual(Object.keys(primitive.geometry.centerM), ["x", "y", "z"]);
+    assert.deepEqual(Object.keys(primitive.geometry.sizeM), ["x", "y", "z"]);
+    assert.ok(Object.values(primitive.geometry.centerM).every(Number.isFinite));
+    assert.ok(
+      Object.values(primitive.geometry.sizeM)
+        .every((value) => Number.isFinite(value) && value > 0),
+    );
   }
   assert.equal(stack.splitPlane, null);
   assert.equal(stack.viaTransition, null);
@@ -877,7 +881,7 @@ test("pcb stack adds explicit split-plane and via-transition groups only when re
   assert.equal(stack.splitPlane.role, "reference-plane-discontinuity");
   assert.equal(stack.splitPlane.unit, "m");
   assert.equal(stack.splitPlane.gap.axis, "x");
-  assert.ok(stack.splitPlane.gap.value > 0);
+  assert.ok(stack.splitPlane.gap.widthM > 0);
   assert.deepEqual(
     stack.splitPlane.children.map((part) => part.role),
     ["reference-plane-left", "reference-plane-right"],
@@ -892,16 +896,99 @@ test("pcb stack adds explicit split-plane and via-transition groups only when re
   );
   assert.ok(stack.viaTransition.children.every((part) => /^#[0-9a-f]{6}$/i.test(part.color)));
   assert.ok(stack.viaTransition.children.every((part) => part.unit === "m"));
+  assert.equal(stack.lowerDielectric.role, "lower-dielectric");
+  assert.equal(stack.destinationTrace.role, "destination-signal-trace");
+  assert.deepEqual(stack.layerOrder, [
+    "signal-trace",
+    "dielectric",
+    "reference-plane",
+    "lower-dielectric",
+    "destination-signal-trace",
+  ]);
 });
+
+function primitiveAxisRangeM(primitive, axis) {
+  const { geometry } = primitive;
+  const center = geometry.centerM[axis];
+  let extent;
+  if (geometry.kind === "box") {
+    extent = geometry.sizeM[axis] / 2;
+  } else if (geometry.kind === "cylinder") {
+    extent = geometry.axis === axis ? geometry.heightM / 2 : geometry.diameterM / 2;
+  } else {
+    throw new TypeError(`unsupported test geometry: ${geometry.kind}`);
+  }
+  return { minimum: center - extent, maximum: center + extent };
+}
+
+function rangesOverlap(first, second) {
+  return first.minimum < second.maximum && second.minimum < first.maximum;
+}
+
+test("via transition clears the reference plane and lands on an isolated signal layer", async () => {
+  const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
+  const stack = createPcbStack({ splitPlane: false, viaTransition: true });
+  const planeY = primitiveAxisRangeM(stack.referencePlane, "y");
+  const byRole = new Map(stack.viaTransition.children.map((part) => [part.role, part]));
+  const barrel = byRole.get("signal-via-barrel");
+  const topPad = byRole.get("signal-via-top-pad");
+  const bottomPad = byRole.get("signal-via-bottom-pad");
+  const antipad = stack.viaTransition.antipad;
+
+  for (const signalPrimitive of [
+    stack.trace,
+    topPad,
+    bottomPad,
+    stack.destinationTrace,
+  ]) {
+    assert.equal(
+      rangesOverlap(primitiveAxisRangeM(signalPrimitive, "y"), planeY),
+      false,
+      `${signalPrimitive.role} must not overlap the reference-plane copper`,
+    );
+  }
+  assert.equal(
+    rangesOverlap(primitiveAxisRangeM(barrel, "y"), planeY),
+    true,
+    "the plated barrel intentionally crosses the plane layer",
+  );
+  assert.equal(antipad.operation, "subtract");
+  assert.deepEqual(antipad.targetIds, ["reference-plane"]);
+  assert.equal(antipad.geometry.kind, "cylinder");
+  assert.equal(antipad.geometry.axis, "y");
+  assert.equal(antipad.geometry.centerM.x, barrel.geometry.centerM.x);
+  assert.equal(antipad.geometry.centerM.z, barrel.geometry.centerM.z);
+  assert.ok(antipad.geometry.diameterM > barrel.geometry.diameterM);
+  assert.ok(antipad.geometry.diameterM > topPad.geometry.diameterM);
+  assert.ok(antipad.clearanceM >= 0.0002);
+  assert.equal(
+    antipad.geometry.diameterM,
+    topPad.geometry.diameterM + antipad.clearanceM * 2,
+  );
+  const antipadY = primitiveAxisRangeM(antipad, "y");
+  assert.ok(antipadY.minimum <= planeY.minimum);
+  assert.ok(antipadY.maximum >= planeY.maximum);
+  assert.deepEqual(stack.referencePlane.subtractivePrimitiveIds, [antipad.id]);
+});
+
+function alignedFieldDimensions(overrides = {}) {
+  return {
+    lengthM: 0.04,
+    widthM: 0.024,
+    traceWidthM: 0.001,
+    traceSurfaceYM: 0.0016175,
+    referenceSurfaceYM: 0.0000175,
+    traceThicknessM: 0.000035,
+    originM: { x: 0, y: 0, z: 0 },
+    currentCenterM: { x: 0.002, y: 0.001635, z: -0.0004 },
+    samples: 24,
+    ...overrides,
+  };
+}
 
 test("field primitives distinguish electric paths from magnetic right-hand-rule loops", async () => {
   const { createFieldLoops } = await import("../app/labs/three-d/field-lines.js");
-  const dimensions = {
-    lengthM: 0.02,
-    widthM: 0.012,
-    heightM: 0.0016,
-    samples: 24,
-  };
+  const dimensions = alignedFieldDimensions();
   const electric = createFieldLoops({ kind: "E", count: 3, dimensions });
   const magnetic = createFieldLoops({ kind: "H", count: 3, dimensions });
 
@@ -913,7 +1000,9 @@ test("field primitives distinguish electric paths from magnetic right-hand-rule 
   assert.equal(electric.lineStyle.pattern, "solid");
   assert.match(electric.legend.description, /신호 도체.*기준면/);
   assert.ok(electric.lines.every((line) => line.closed === false));
-  assert.ok(electric.lines.every((line) => line.points.at(0).y > line.points.at(-1).y));
+  assert.ok(electric.lines.every((line) => (
+    line.points.at(0).positionM.y > line.points.at(-1).positionM.y
+  )));
 
   assert.equal(magnetic.fieldKind, "H");
   assert.equal(magnetic.lines.length, 3);
@@ -924,10 +1013,55 @@ test("field primitives distinguish electric paths from magnetic right-hand-rule 
   assert.match(magnetic.legend.description, /오른손/);
   assert.ok(magnetic.lines.every((line) => line.closed === true));
   assert.ok(magnetic.lines.every((line) => (
-    line.points.at(0).x === line.points.at(-1).x
-    && line.points.at(0).y === line.points.at(-1).y
-    && line.points.at(0).z === line.points.at(-1).z
+    line.points.at(0).positionM.x === line.points.at(-1).positionM.x
+    && line.points.at(0).positionM.y === line.points.at(-1).positionM.y
+    && line.points.at(0).positionM.z === line.points.at(-1).positionM.z
   )));
+});
+
+test("field paths align with the declared PCB trace, reference surface, and current axis", async () => {
+  const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
+  const { createFieldLoops } = await import("../app/labs/three-d/field-lines.js");
+  const stack = createPcbStack();
+  const dimensions = alignedFieldDimensions({
+    lengthM: stack.dimensions.lengthM,
+    widthM: stack.dimensions.widthM,
+    traceWidthM: stack.dimensions.traceWidthM,
+    traceSurfaceYM:
+      stack.trace.geometry.centerM.y - stack.trace.geometry.sizeM.y / 2,
+    referenceSurfaceYM:
+      stack.referencePlane.geometry.centerM.y
+      + stack.referencePlane.geometry.sizeM.y / 2,
+    traceThicknessM: stack.dimensions.copperThicknessM,
+    originM: stack.coordinateSystem.originM,
+    currentCenterM: stack.trace.geometry.centerM,
+  });
+  const electric = createFieldLoops({ kind: "E", count: 5, dimensions });
+  const magnetic = createFieldLoops({ kind: "H", count: 3, dimensions });
+  const traceMinimumZ = dimensions.currentCenterM.z - dimensions.traceWidthM / 2;
+  const traceMaximumZ = dimensions.currentCenterM.z + dimensions.traceWidthM / 2;
+
+  assert.deepEqual(electric.coordinateSystem.originM, dimensions.originM);
+  assert.deepEqual(electric.currentAxis.originM, dimensions.currentCenterM);
+  assert.deepEqual(electric.currentAxis.direction, { x: 1, y: 0, z: 0 });
+  for (const line of electric.lines) {
+    const start = line.points.at(0).positionM;
+    const end = line.points.at(-1).positionM;
+    assert.equal(start.y, dimensions.traceSurfaceYM);
+    assert.equal(end.y, dimensions.referenceSurfaceYM);
+    assert.equal(start.x, dimensions.currentCenterM.x);
+    assert.ok(start.z >= traceMinimumZ && start.z <= traceMaximumZ);
+  }
+
+  assert.deepEqual(magnetic.currentAxis.originM, dimensions.currentCenterM);
+  for (const line of magnetic.lines) {
+    assert.equal(line.centerM.y, dimensions.currentCenterM.y);
+    assert.equal(line.centerM.z, dimensions.currentCenterM.z);
+    assert.ok(line.points.every(({ positionM }) => positionM.x === line.centerM.x));
+    assert.equal(line.points[0].positionM.y > line.centerM.y, true);
+    assert.equal(line.points[0].positionM.z, line.centerM.z);
+    assert.equal(line.points[1].positionM.z > line.centerM.z, true);
+  }
 });
 
 test("return-current profile is normalized, symmetric, finite, and narrows with frequency", async () => {
@@ -964,6 +1098,26 @@ test("return-current profile is normalized, symmetric, finite, and narrows with 
   assert.equal(high.points.length, low.points.length);
 });
 
+test("return-current spread is an analytical model parameter independent of sampling density", async () => {
+  const { createReturnCurrentProfile } = await import("../app/labs/three-d/field-lines.js");
+  const sparse = createReturnCurrentProfile({
+    frequencyHz: 100e6,
+    widthM: 1e-3,
+    sampleCount: 3,
+  });
+  const dense = createReturnCurrentProfile({
+    frequencyHz: 100e6,
+    widthM: 1e-3,
+    sampleCount: 401,
+  });
+
+  assert.equal(sparse.spread, dense.spread);
+  assert.equal(sparse.spreadDefinition, "nominal-gaussian-sigma");
+  assert.equal(dense.spreadDefinition, "nominal-gaussian-sigma");
+  assert.equal(sparse.points.length, 3);
+  assert.equal(dense.points.length, 401);
+});
+
 test("pcb stack rejects non-boolean topology flags with stable errors", async () => {
   const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
 
@@ -983,12 +1137,7 @@ test("pcb stack rejects non-boolean topology flags with stable errors", async ()
 
 test("field loop inputs are bounded and reject unsupported field kinds and dimensions", async () => {
   const { createFieldLoops } = await import("../app/labs/three-d/field-lines.js");
-  const dimensions = {
-    lengthM: 0.02,
-    widthM: 0.012,
-    heightM: 0.0016,
-    samples: 24,
-  };
+  const dimensions = alignedFieldDimensions();
 
   assert.throws(
     () => createFieldLoops({ kind: "B", count: 3, dimensions }),
@@ -1003,7 +1152,8 @@ test("field loop inputs are bounded and reject unsupported field kinds and dimen
   for (const [field, value] of [
     ["lengthM", 0],
     ["widthM", -1],
-    ["heightM", Number.POSITIVE_INFINITY],
+    ["traceWidthM", Number.POSITIVE_INFINITY],
+    ["traceThicknessM", 0],
   ]) {
     assert.throws(
       () => createFieldLoops({
@@ -1014,6 +1164,71 @@ test("field loop inputs are bounded and reject unsupported field kinds and dimen
       { name: "TypeError", message: `${field} must be a positive finite number` },
     );
   }
+  for (const field of [
+    "traceSurfaceYM",
+    "referenceSurfaceYM",
+  ]) {
+    assert.throws(
+      () => createFieldLoops({
+        kind: "H",
+        count: 3,
+        dimensions: { ...dimensions, [field]: Number.NaN },
+      }),
+      { name: "TypeError", message: `${field} must be a finite number` },
+    );
+  }
+  assert.throws(
+    () => createFieldLoops({
+      kind: "H",
+      count: 3,
+      dimensions: {
+        ...dimensions,
+        referenceSurfaceYM: dimensions.traceSurfaceYM,
+      },
+    }),
+    { name: "TypeError", message: "traceSurfaceYM and referenceSurfaceYM must differ" },
+  );
+  assert.throws(
+    () => createFieldLoops({
+      kind: "H",
+      count: 3,
+      dimensions: {
+        ...dimensions,
+        traceWidthM: dimensions.widthM * 2,
+      },
+    }),
+    { name: "TypeError", message: "traceWidthM must not exceed widthM" },
+  );
+  for (const field of ["originM", "currentCenterM"]) {
+    assert.throws(
+      () => createFieldLoops({
+        kind: "H",
+        count: 3,
+        dimensions: {
+          ...dimensions,
+          [field]: { x: 0, y: Number.NaN, z: 0 },
+        },
+      }),
+      { name: "TypeError", message: `${field}.y must be a finite number` },
+    );
+  }
+  assert.throws(
+    () => createFieldLoops({
+      kind: "H",
+      count: 3,
+      dimensions: {
+        ...dimensions,
+        currentCenterM: {
+          ...dimensions.currentCenterM,
+          y: dimensions.traceSurfaceYM,
+        },
+      },
+    }),
+    {
+      name: "TypeError",
+      message: "currentCenterM.y must align with the trace center",
+    },
+  );
   for (const samples of [7, 24.5, 257]) {
     assert.throws(
       () => createFieldLoops({
@@ -1055,23 +1270,18 @@ test("learning geometry is deterministic, deeply immutable, and independent per 
     createFieldLoops,
     createReturnCurrentProfile,
   } = await import("../app/labs/three-d/field-lines.js");
-  const dimensions = {
-    lengthM: 0.02,
-    widthM: 0.012,
-    heightM: 0.0016,
-    samples: 24,
-  };
+  const dimensions = alignedFieldDimensions();
 
   const firstStack = createPcbStack({ splitPlane: true, viaTransition: true });
   const secondStack = createPcbStack({ splitPlane: true, viaTransition: true });
   assert.deepEqual(firstStack, secondStack);
   assert.notStrictEqual(firstStack, secondStack);
-  assert.notStrictEqual(firstStack.trace.geometry.center, secondStack.trace.geometry.center);
+  assert.notStrictEqual(firstStack.trace.geometry.centerM, secondStack.trace.geometry.centerM);
   assert.ok(Object.isFrozen(firstStack));
-  assert.ok(Object.isFrozen(firstStack.trace.geometry.center));
+  assert.ok(Object.isFrozen(firstStack.trace.geometry.centerM));
   assert.ok(Object.isFrozen(firstStack.splitPlane.children));
   assert.throws(() => {
-    firstStack.trace.geometry.center[0] = 99;
+    firstStack.trace.geometry.centerM.x = 99;
   }, TypeError);
 
   const firstLoops = createFieldLoops({ kind: "H", count: 4, dimensions });
@@ -1079,9 +1289,9 @@ test("learning geometry is deterministic, deeply immutable, and independent per 
   assert.deepEqual(firstLoops, secondLoops);
   assert.notStrictEqual(firstLoops.lines, secondLoops.lines);
   assert.ok(Object.isFrozen(firstLoops.lines));
-  assert.ok(Object.isFrozen(firstLoops.lines[0].points[0]));
+  assert.ok(Object.isFrozen(firstLoops.lines[0].points[0].positionM));
   assert.throws(() => {
-    firstLoops.lines[0].points[0].x = 99;
+    firstLoops.lines[0].points[0].positionM.x = 99;
   }, TypeError);
 
   const firstProfile = createReturnCurrentProfile({
@@ -1124,20 +1334,15 @@ test("geometry metadata states coordinate and excitation assumptions without sol
   const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
   const { createFieldLoops } = await import("../app/labs/three-d/field-lines.js");
   const stack = createPcbStack();
-  const dimensions = {
-    lengthM: 0.02,
-    widthM: 0.012,
-    heightM: 0.0016,
-    samples: 24,
-  };
+  const dimensions = alignedFieldDimensions();
   const electric = createFieldLoops({ kind: "E", count: 2, dimensions });
   const magnetic = createFieldLoops({ kind: "H", count: 2, dimensions });
 
-  assert.equal(stack.coordinateSystem.x, "signal-propagation");
-  assert.equal(stack.coordinateSystem.y, "stack-height");
-  assert.equal(stack.coordinateSystem.z, "transverse-width");
-  assert.equal(stack.dimensions.unit, "m");
-  assert.equal(stack.dimensions.length, 0.04);
+  assert.equal(stack.coordinateSystem.axes.x.role, "signal-propagation");
+  assert.equal(stack.coordinateSystem.axes.y.role, "stack-height");
+  assert.equal(stack.coordinateSystem.axes.z.role, "transverse-width");
+  assert.deepEqual(stack.coordinateSystem.originM, { x: 0, y: 0, z: 0 });
+  assert.equal(stack.dimensions.lengthM, 0.04);
   for (const model of [stack, electric, magnetic]) {
     assert.match(model.disclaimer, /정성적 학습 모델/);
     assert.match(model.disclaimer, /정량 해석.*아닙니다/);
