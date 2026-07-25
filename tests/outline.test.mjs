@@ -168,6 +168,87 @@ test("outline observer recomputes live geometry for all sections", () => {
   }
 });
 
+test("scroll scheduling updates a crossed anchor once per animation frame", () => {
+  const links = ["section-one", "section-two"].map((id) => ({
+    dataset: { outlineTarget: id },
+    attributes: new Map(),
+    setAttribute(name, value) { this.attributes.set(name, value); },
+    removeAttribute(name) { this.attributes.delete(name); },
+  }));
+  const outline = { querySelectorAll: () => links };
+  const geometry = [
+    { top: 20, bottom: 520 },
+    { top: 500, bottom: 760 },
+  ];
+  const sections = [
+    { id: "section-one", getBoundingClientRect: () => geometry[0] },
+    { id: "section-two", getBoundingClientRect: () => geometry[1] },
+  ];
+  const listeners = new Map();
+  let frameCallback;
+  let frameRequests = 0;
+  const environment = {
+    IntersectionObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    addEventListener(type, callback, options) {
+      listeners.set(type, { callback, options });
+    },
+    removeEventListener() {},
+    requestAnimationFrame(callback) {
+      frameRequests += 1;
+      frameCallback = callback;
+      return 41;
+    },
+    cancelAnimationFrame() {},
+  };
+
+  observePageOutline(outline, sections, environment);
+  geometry[0] = { top: -600, bottom: 40 };
+  geometry[1] = { top: 60, bottom: 320 };
+  listeners.get("scroll").callback();
+  listeners.get("scroll").callback();
+
+  assert.equal(frameRequests, 1);
+  assert.equal(listeners.get("scroll").options.passive, true);
+  frameCallback();
+  assert.equal(links[0].attributes.has("aria-current"), false);
+  assert.equal(links[1].attributes.get("aria-current"), "location");
+});
+
+test("outline tracking cleanup disconnects and removes scheduled work", () => {
+  const listeners = new Map();
+  const removed = [];
+  const cancelled = [];
+  let disconnected = false;
+  const environment = {
+    IntersectionObserver: class {
+      observe() {}
+      disconnect() { disconnected = true; }
+    },
+    addEventListener(type, callback) { listeners.set(type, callback); },
+    removeEventListener(type, callback) { removed.push([type, callback]); },
+    requestAnimationFrame() { return 73; },
+    cancelAnimationFrame(id) { cancelled.push(id); },
+  };
+  const section = {
+    id: "section-one",
+    getBoundingClientRect: () => ({ top: 20, bottom: 200 }),
+  };
+  const outline = { querySelectorAll: () => [] };
+  const tracking = observePageOutline(outline, [section], environment);
+
+  listeners.get("resize")();
+  tracking.disconnect();
+
+  assert.equal(disconnected, true);
+  assert.deepEqual(cancelled, [73]);
+  assert.deepEqual(removed.map(([type]) => type).sort(), ["resize", "scroll"]);
+  assert.equal(removed.find(([type]) => type === "scroll")[1], listeners.get("scroll"));
+  assert.equal(removed.find(([type]) => type === "resize")[1], listeners.get("resize"));
+});
+
 test("outline click scrolls inside the lesson without following the hash", () => {
   let prevented = false;
   let scrollOptions;
@@ -211,6 +292,52 @@ test("outline click respects reduced motion and handles a missing target", () =>
   assert.deepEqual(scrollOptions, { behavior: "auto", block: "start" });
   assert.equal(handlePageOutlineClick(event, { querySelectorAll: () => [] }, true), false);
   assert.equal(prevented, 2);
+});
+
+test("modified outline clicks are prevented without scrolling", () => {
+  for (const modifier of ["ctrlKey", "metaKey", "shiftKey", "altKey"]) {
+    let prevented = false;
+    let scrolled = false;
+    const link = { dataset: { outlineTarget: "section-safe" } };
+    const event = {
+      [modifier]: true,
+      button: 0,
+      target: { closest: () => link },
+      preventDefault() { prevented = true; },
+    };
+    const stage = {
+      querySelectorAll: () => [{
+        id: "section-safe",
+        scrollIntoView() { scrolled = true; },
+      }],
+    };
+
+    assert.equal(handlePageOutlineClick(event, stage, false), false);
+    assert.equal(prevented, true, `${modifier} click must be prevented`);
+    assert.equal(scrolled, false);
+  }
+});
+
+test("middle-button auxclick is prevented without scrolling", () => {
+  let prevented = false;
+  let scrolled = false;
+  const link = { dataset: { outlineTarget: "section-safe" } };
+  const event = {
+    type: "auxclick",
+    button: 1,
+    target: { closest: () => link },
+    preventDefault() { prevented = true; },
+  };
+  const stage = {
+    querySelectorAll: () => [{
+      id: "section-safe",
+      scrollIntoView() { scrolled = true; },
+    }],
+  };
+
+  assert.equal(handlePageOutlineClick(event, stage, false), false);
+  assert.equal(prevented, true);
+  assert.equal(scrolled, false);
 });
 
 test("outline remains usable without IntersectionObserver", () => {

@@ -61,9 +61,10 @@ export function selectActiveOutlineSection(sections, anchorTop = 76) {
   return lastPassed ?? nearestUpcoming ?? sections[0];
 }
 
-export function observePageOutline(outline, sections) {
+export function observePageOutline(outline, sections, environment = globalThis) {
+  const Observer = environment.IntersectionObserver;
   if (
-    typeof globalThis.IntersectionObserver !== "function"
+    typeof Observer !== "function"
     || !outline
     || !Array.isArray(sections)
     || !sections.length
@@ -72,21 +73,57 @@ export function observePageOutline(outline, sections) {
   }
 
   const anchorTop = 76;
-  const observer = new globalThis.IntersectionObserver(() => {
+  const updateActiveSection = () => {
     const activeSection = selectActiveOutlineSection(sections, anchorTop);
     if (activeSection) setActiveOutlineLink(outline, activeSection.id);
-  }, {
+  };
+  const observer = new Observer(updateActiveSection, {
     rootMargin: `-${anchorTop}px 0px -65% 0px`,
     threshold: [0, 0.1, 0.5, 1],
   });
+  const requestFrame = environment.requestAnimationFrame?.bind(environment);
+  const cancelFrame = environment.cancelAnimationFrame?.bind(environment);
+  const canListen = typeof environment.addEventListener === "function";
+  let frameId = null;
+  let disconnected = false;
+
+  const scheduleUpdate = () => {
+    if (disconnected || frameId !== null) return;
+    if (!requestFrame) {
+      updateActiveSection();
+      return;
+    }
+    frameId = requestFrame(() => {
+      frameId = null;
+      if (!disconnected) updateActiveSection();
+    });
+  };
 
   sections.forEach((section) => observer.observe(section));
-  return observer;
+  if (canListen) {
+    environment.addEventListener("scroll", scheduleUpdate, { passive: true });
+    environment.addEventListener("resize", scheduleUpdate);
+  }
+
+  return {
+    disconnect() {
+      if (disconnected) return;
+      disconnected = true;
+      observer.disconnect();
+      if (frameId !== null) cancelFrame?.(frameId);
+      frameId = null;
+      if (canListen) {
+        environment.removeEventListener("scroll", scheduleUpdate);
+        environment.removeEventListener("resize", scheduleUpdate);
+      }
+    },
+  };
 }
 
 export function handlePageOutlineClick(event, stage, prefersReducedMotion) {
   const link = event.target?.closest?.("a[data-outline-target]");
   if (!link) return false;
+  event.preventDefault();
   if (
     (event.button != null && event.button !== 0)
     || event.metaKey
@@ -97,7 +134,6 @@ export function handlePageOutlineClick(event, stage, prefersReducedMotion) {
     return false;
   }
 
-  event.preventDefault();
   const targetId = link.dataset.outlineTarget;
   if (!isSafeSectionId(targetId) || !stage) return false;
 

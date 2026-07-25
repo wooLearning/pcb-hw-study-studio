@@ -143,6 +143,9 @@ elements.searchInput.addEventListener("input", showSearchResults);
 elements.outline.addEventListener("click", (event) => {
   handlePageOutlineClick(event, elements.stage);
 });
+elements.outline.addEventListener("auxclick", (event) => {
+  handlePageOutlineClick(event, elements.stage);
+});
 elements.tree.addEventListener("click", (event) => {
   const button = event.target.closest(".course-part__toggle");
   if (!button || !elements.tree.contains(button)) return;

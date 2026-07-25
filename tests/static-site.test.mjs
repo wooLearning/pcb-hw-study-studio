@@ -61,6 +61,7 @@ test("bootstrap renders lesson outlines and clears observers before every route"
   assert.match(bootstrap, /renderPageOutline\(sections\)/);
   assert.match(bootstrap, /observePageOutline\(elements\.outline, sectionElements\)/);
   assert.match(bootstrap, /elements\.outline\.addEventListener\("click",/);
+  assert.match(bootstrap, /elements\.outline\.addEventListener\("auxclick",/);
   assert.match(bootstrap, /handlePageOutlineClick\(event, elements\.stage\)/);
   assert.ok(disconnect > renderRouteStart && disconnect < invalidGuard);
 });
