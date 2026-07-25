@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { labIds, getLab } from "../app/labs/registry.js";
-import { mountInlineLabs } from "../app/labs/inline.js";
+import * as inlineLabs from "../app/labs/inline.js";
 import { renderLesson } from "../app/render/lesson.js";
+
+const { mountInlineLabs } = inlineLabs;
 
 function makeInlineElement(id) {
   return {
@@ -47,18 +48,18 @@ function makeObserverHarness() {
   return { Observer, state };
 }
 
-function makeConfiguredHost() {
+function makeConfiguredHost({ context: contextOverride } = {}) {
   const listeners = new Map();
   const outputs = new Map();
   const readout = { innerHTML: "" };
-  const context = {
+  const context = contextOverride === undefined ? {
     scale() {},
     clearRect() {},
     beginPath() {},
     moveTo() {},
     lineTo() {},
     stroke() {},
-  };
+  } : contextOverride;
   const canvas = {
     clientWidth: 320,
     clientHeight: 210,
@@ -93,7 +94,7 @@ function makeConfiguredHost() {
       return selector === "input" ? inputs : [];
     },
   };
-  return { host, inputs, listeners };
+  return { host, inputs, listeners, readout };
 }
 
 test("every lab exposes an independent mount and dispose lifecycle", () => {
@@ -146,6 +147,84 @@ test("configured lab cleanup removes listeners, cancels RAF, and is idempotent",
   }
 });
 
+test("configured lab rolls back listeners and pending RAF when initialization fails", () => {
+  const originalRequest = globalThis.requestAnimationFrame;
+  const originalCancel = globalThis.cancelAnimationFrame;
+  const frames = [];
+  const cancelled = [];
+  globalThis.requestAnimationFrame = (callback) => {
+    frames.push(callback);
+    return frames.length;
+  };
+  globalThis.cancelAnimationFrame = (id) => cancelled.push(id);
+  try {
+    const first = makeConfiguredHost();
+    const failing = makeConfiguredHost({ context: null });
+    const recovered = makeConfiguredHost();
+    const lab = getLab("db-scale");
+
+    lab.mount(first.host);
+    first.listeners.get(first.inputs[0]).listener();
+    assert.throws(
+      () => lab.mount(failing.host),
+      { message: "Lab canvas requires a 2D context" },
+    );
+
+    assert.equal(first.listeners.size, 0);
+    assert.equal(failing.listeners.size, 0);
+    assert.deepEqual(cancelled, [1]);
+    assert.doesNotThrow(() => lab.dispose());
+
+    lab.mount(recovered.host);
+    assert.equal(recovered.listeners.size, 2);
+    lab.dispose();
+    assert.equal(recovered.listeners.size, 0);
+  } finally {
+    globalThis.requestAnimationFrame = originalRequest;
+    globalThis.cancelAnimationFrame = originalCancel;
+  }
+});
+
+test("simultaneous configured lab instances keep controls and disposal independent", () => {
+  const originalRequest = globalThis.requestAnimationFrame;
+  const originalCancel = globalThis.cancelAnimationFrame;
+  const frames = [];
+  globalThis.requestAnimationFrame = (callback) => {
+    frames.push(callback);
+    return frames.length;
+  };
+  globalThis.cancelAnimationFrame = () => {};
+  try {
+    const first = makeConfiguredHost();
+    const second = makeConfiguredHost();
+    const firstLab = getLab("db-scale");
+    const secondLab = getLab("db-scale");
+    firstLab.mount(first.host);
+    secondLab.mount(second.host);
+    const secondInitial = second.readout.innerHTML;
+
+    first.inputs[0].value = "3";
+    first.listeners.get(first.inputs[0]).listener();
+    frames.shift()();
+    assert.match(first.readout.innerHTML, />9×</);
+    assert.equal(second.readout.innerHTML, secondInitial);
+
+    firstLab.dispose();
+    assert.equal(first.listeners.size, 0);
+    assert.equal(second.listeners.size, 2);
+    second.inputs[0].value = "4";
+    second.listeners.get(second.inputs[0]).listener();
+    frames.shift()();
+    assert.match(second.readout.innerHTML, />16×</);
+
+    secondLab.dispose();
+    assert.equal(second.listeners.size, 0);
+  } finally {
+    globalThis.requestAnimationFrame = originalRequest;
+    globalThis.cancelAnimationFrame = originalCancel;
+  }
+});
+
 test("inline labs mount lazily exactly once and unobserve after intersection", () => {
   const first = makeInlineElement("db-scale");
   const second = makeInlineElement("rc-transient");
@@ -177,6 +256,73 @@ test("inline labs mount lazily exactly once and unobserve after intersection", (
   cleanup();
   assert.deepEqual(disposals, ["rc-transient"]);
   assert.equal(state.disconnects, 1);
+});
+
+test("a throwing lookup is isolated so sibling observer entries still mount", () => {
+  const failed = makeInlineElement("throws");
+  const sibling = makeInlineElement("db-scale");
+  const { Observer, state } = makeObserverHarness();
+  const mounts = [];
+  const cleanup = mountInlineLabs(makeRoot([failed, sibling]), {
+    IntersectionObserver: Observer,
+    getLab(id) {
+      if (id === "throws") throw new Error("lookup failed");
+      return {
+        title: id,
+        kind: "two-d",
+        mount() { mounts.push(id); },
+        dispose() {},
+      };
+    },
+  });
+
+  assert.doesNotThrow(() => state.callback([
+    { target: failed, isIntersecting: true },
+    { target: sibling, isIntersecting: true },
+  ]));
+  assert.match(failed.innerHTML, /role="status"/);
+  assert.deepEqual(mounts, ["db-scale"]);
+  assert.deepEqual(state.unobserved, [failed, sibling]);
+
+  cleanup();
+  cleanup();
+  state.callback([{ target: sibling, isIntersecting: true }]);
+  assert.deepEqual(mounts, ["db-scale"]);
+});
+
+test("a throwing mount disposes its partial lab and does not abort observer siblings", () => {
+  const failed = makeInlineElement("broken");
+  const sibling = makeInlineElement("db-scale");
+  const { Observer, state } = makeObserverHarness();
+  const mounts = [];
+  const disposals = [];
+  const cleanup = mountInlineLabs(makeRoot([failed, sibling]), {
+    IntersectionObserver: Observer,
+    getLab(id) {
+      return {
+        title: id,
+        kind: "two-d",
+        mount() {
+          if (id === "broken") throw new Error("mount failed");
+          mounts.push(id);
+        },
+        dispose() { disposals.push(id); },
+      };
+    },
+  });
+
+  assert.doesNotThrow(() => state.callback([
+    { target: failed, isIntersecting: true },
+    { target: sibling, isIntersecting: true },
+  ]));
+  assert.match(failed.innerHTML, /class="lab-error"/);
+  assert.deepEqual(mounts, ["db-scale"]);
+  assert.deepEqual(disposals, ["broken"]);
+  assert.deepEqual(state.unobserved, [failed, sibling]);
+
+  cleanup();
+  cleanup();
+  assert.deepEqual(disposals, ["broken", "db-scale"]);
 });
 
 test("unknown and missing lab ids render an accessible error and cannot mount after cleanup", () => {
@@ -234,6 +380,33 @@ test("inline labs mount immediately when IntersectionObserver is unavailable", (
   assert.equal(disposals, 1);
 });
 
+test("immediate mounting isolates a failed target and continues with its sibling", () => {
+  const failed = makeInlineElement("broken");
+  const sibling = makeInlineElement("db-scale");
+  const mounts = [];
+  const disposals = [];
+  const cleanup = mountInlineLabs(makeRoot([failed, sibling]), {
+    IntersectionObserver: undefined,
+    getLab(id) {
+      return {
+        title: id,
+        kind: "two-d",
+        mount() {
+          if (id === "broken") throw new Error("mount failed");
+          mounts.push(id);
+        },
+        dispose() { disposals.push(id); },
+      };
+    },
+  });
+
+  assert.match(failed.innerHTML, /role="status"/);
+  assert.deepEqual(mounts, ["db-scale"]);
+  assert.deepEqual(disposals, ["broken"]);
+  cleanup();
+  assert.deepEqual(disposals, ["broken", "db-scale"]);
+});
+
 test("legacy lesson lab renders inline and is omitted when the same structured lab exists", () => {
   const context = {
     part: { number: 1, title: "기초" },
@@ -265,9 +438,29 @@ test("legacy lesson lab renders inline and is omitted when the same structured l
   assert.equal((inlineHtml.match(/data-inline-lab="db-scale"/g) ?? []).length, 1);
 });
 
-test("bootstrap cleans the previous inline lab lifecycle before every route and remounts lessons", async () => {
-  const source = await readFile(new URL("../app/bootstrap.js", import.meta.url), "utf8");
-  assert.match(source, /import\s+\{\s*mountInlineLabs\s*\}\s+from\s+["']\.\/labs\/inline\.js["']/);
-  assert.match(source, /function renderRoute\(route\)\s*\{\s*inlineLabsCleanup\(\);\s*inlineLabsCleanup\s*=\s*\(\)\s*=>\s*\{\};/);
-  assert.match(source, /inlineLabsCleanup\s*=\s*mountInlineLabs\(elements\.stage\)/);
+test("route lab lifecycle cleans before mounting and recovers from cleanup errors", () => {
+  assert.equal(typeof inlineLabs.createInlineLabRouteLifecycle, "function");
+  const events = [];
+  const lifecycle = inlineLabs.createInlineLabRouteLifecycle((root) => {
+    events.push(`mount:${root}`);
+    return () => {
+      events.push(`cleanup:${root}`);
+      if (root === "first") throw new Error("cleanup failed");
+    };
+  });
+
+  lifecycle.mount("first");
+  lifecycle.mount("second");
+  lifecycle.mount("third");
+  lifecycle.clear();
+  lifecycle.clear();
+
+  assert.deepEqual(events, [
+    "mount:first",
+    "cleanup:first",
+    "mount:second",
+    "cleanup:second",
+    "mount:third",
+    "cleanup:third",
+  ]);
 });

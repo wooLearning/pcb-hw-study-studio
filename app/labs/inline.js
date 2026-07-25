@@ -16,15 +16,26 @@ export function mountInlineLabs(root, deps = {}) {
   const mount = (element) => {
     if (disposed || processed.has(element)) return;
     processed.add(element);
-    const lab = lookup(element.dataset.inlineLab);
-    if (!lab) {
+    let lab = null;
+    try {
+      lab = lookup(element.dataset.inlineLab);
+      if (!lab) {
+        element.innerHTML = errorMarkup;
+        return;
+      }
+      lab.mount(element);
+      mounted.set(element, lab);
+    } catch {
+      try {
+        lab?.dispose();
+      } catch {
+        // A failed Lab must not prevent sibling Labs from mounting.
+      }
+      mounted.delete(element);
       element.innerHTML = errorMarkup;
+    } finally {
       observer?.unobserve(element);
-      return;
     }
-    mounted.set(element, lab);
-    lab.mount(element);
-    observer?.unobserve(element);
   };
 
   if (typeof Observer === "function") {
@@ -43,8 +54,41 @@ export function mountInlineLabs(root, deps = {}) {
     if (disposed) return;
     disposed = true;
     observer?.disconnect();
-    mounted.forEach((lab) => lab.dispose());
+    mounted.forEach((lab) => {
+      try {
+        lab.dispose();
+      } catch {
+        // Continue disposing the remaining independently mounted Labs.
+      }
+    });
     mounted.clear();
     processed.clear();
+  };
+}
+
+export function createInlineLabRouteLifecycle(mountLabs = mountInlineLabs) {
+  let cleanup = () => {};
+
+  const clear = () => {
+    const currentCleanup = cleanup;
+    cleanup = () => {};
+    try {
+      currentCleanup();
+    } catch {
+      // A stale route cleanup cannot block rendering the next route.
+    }
+  };
+
+  return {
+    clear,
+    mount(root) {
+      clear();
+      try {
+        const nextCleanup = mountLabs(root);
+        cleanup = typeof nextCleanup === "function" ? nextCleanup : () => {};
+      } catch {
+        cleanup = () => {};
+      }
+    },
   };
 }

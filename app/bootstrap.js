@@ -3,7 +3,7 @@ import { findLesson, flattenLessons, validateCourse } from "./content-schema.js"
 import { createRouter, lessonRouteHref } from "./router.js";
 import { buildSearchIndex, searchLessons } from "./search.js";
 import { createStudyStore } from "./store.js";
-import { mountInlineLabs } from "./labs/inline.js";
+import { createInlineLabRouteLifecycle } from "./labs/inline.js";
 import { renderLesson, renderToolPage } from "./render/lesson.js";
 import {
   handlePageOutlineClick,
@@ -35,7 +35,7 @@ const elements = {
 };
 let currentLesson = null;
 let outlineObserver = null;
-let inlineLabsCleanup = () => {};
+const inlineLabRoute = createInlineLabRouteLifecycle();
 
 function updateProgress() {
   const state = store.getState();
@@ -61,8 +61,7 @@ function closeDrawers() {
 }
 
 function renderRoute(route) {
-  inlineLabsCleanup();
-  inlineLabsCleanup = () => {};
+  inlineLabRoute.clear();
   outlineObserver?.disconnect();
   outlineObserver = null;
   elements.outline.innerHTML = "";
@@ -100,7 +99,7 @@ function renderRoute(route) {
     next: lessons[index + 1] ?? null,
     completed: store.isComplete(lesson.id),
   });
-  inlineLabsCleanup = mountInlineLabs(elements.stage);
+  inlineLabRoute.mount(elements.stage);
   const sectionElements = [...elements.stage.querySelectorAll("[id][data-outline-title]")];
   const sections = sectionElements.map((section) => ({
     id: section.id,

@@ -179,6 +179,7 @@ function canvasPlot(canvas, plotter) {
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
   const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Lab canvas requires a 2D context");
   ctx.scale(ratio, ratio);
   ctx.clearRect(0, 0, width, height);
   ctx.strokeStyle = "rgba(121, 238, 171, .12)";
@@ -245,9 +246,8 @@ function mountConfiguredLab(config, host, id) {
     input.addEventListener("input", onInput);
     return [input, onInput];
   });
-  update();
 
-  return () => {
+  const cleanup = () => {
     if (!active) return;
     active = false;
     listeners.forEach(([input, listener]) => input.removeEventListener("input", listener));
@@ -256,6 +256,14 @@ function mountConfiguredLab(config, host, id) {
       frameId = null;
     }
   };
+
+  try {
+    update();
+    return cleanup;
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
 }
 
 export function getLab(id) {
@@ -267,13 +275,22 @@ export function getLab(id) {
     title: config.title,
     kind: "two-d",
     mount(container) {
-      cleanup();
-      cleanup = mountConfiguredLab(config, container, id);
-      return cleanup;
+      const previousCleanup = cleanup;
+      cleanup = () => {};
+      previousCleanup();
+      try {
+        const nextCleanup = mountConfiguredLab(config, container, id);
+        cleanup = nextCleanup;
+        return nextCleanup;
+      } catch (error) {
+        cleanup = () => {};
+        throw error;
+      }
     },
     dispose() {
-      cleanup();
+      const currentCleanup = cleanup;
       cleanup = () => {};
+      currentCleanup();
     },
   };
 }
