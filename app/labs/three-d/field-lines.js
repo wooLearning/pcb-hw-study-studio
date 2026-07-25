@@ -12,6 +12,8 @@ const FIELD_STYLES = Object.freeze({
     arrow: "forward",
   }),
 });
+const MAX_LEARNING_MODEL_SPAN_M = 10;
+const MAX_COORDINATE_MAGNITUDE_M = 10;
 
 function deepFreeze(value) {
   if (value === null || typeof value !== "object" || Object.isFrozen(value)) return value;
@@ -57,6 +59,11 @@ function copyPosition(value, name) {
   }
   for (const axis of ["x", "y", "z"]) {
     requireFinite(value[axis], `${name}.${axis}`);
+    if (Math.abs(value[axis]) > MAX_COORDINATE_MAGNITUDE_M) {
+      throw new TypeError(
+        `${name}.${axis} exceeds the supported ±10 m learning-model range`,
+      );
+    }
   }
   return positionM(value.x, value.y, value.z);
 }
@@ -72,9 +79,19 @@ function validateFieldDimensions(dimensions) {
     "traceThicknessM",
   ]) {
     requirePositiveFinite(dimensions[name], name);
+    if (dimensions[name] > MAX_LEARNING_MODEL_SPAN_M) {
+      throw new TypeError(
+        `${name} exceeds the supported 10 m learning-model range`,
+      );
+    }
   }
   for (const name of ["traceSurfaceYM", "referenceSurfaceYM"]) {
     requireFinite(dimensions[name], name);
+    if (Math.abs(dimensions[name]) > MAX_COORDINATE_MAGNITUDE_M) {
+      throw new TypeError(
+        `${name} exceeds the supported ±10 m learning-model range`,
+      );
+    }
   }
   if (dimensions.traceSurfaceYM === dimensions.referenceSurfaceYM) {
     throw new TypeError("traceSurfaceYM and referenceSurfaceYM must differ");

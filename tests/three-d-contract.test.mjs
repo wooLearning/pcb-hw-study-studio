@@ -873,6 +873,23 @@ test("pcb stack exposes named learning primitives with explicit units, colors, a
   assert.equal(stack.viaTransition, null);
 });
 
+test("base pcb stack omits every via-only lower signal layer and path", async () => {
+  const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
+  const stack = createPcbStack({ splitPlane: false, viaTransition: false });
+
+  assert.equal(stack.trace.id, "signal-trace");
+  assert.equal(stack.lowerDielectric, null);
+  assert.equal(stack.destinationTrace, null);
+  assert.equal(stack.currentPath, null);
+  assert.deepEqual(stack.layerOrder, [
+    "signal-trace",
+    "dielectric",
+    "reference-plane",
+  ]);
+  assert.deepEqual(stack.referencePlane.subtractivePrimitiveIds, []);
+  assert.deepEqual(stack.subtractivePrimitives, []);
+});
+
 test("pcb stack adds explicit split-plane and via-transition groups only when requested", async () => {
   const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
   const stack = createPcbStack({ splitPlane: true, viaTransition: true });
@@ -899,7 +916,7 @@ test("pcb stack adds explicit split-plane and via-transition groups only when re
   assert.equal(stack.lowerDielectric.role, "lower-dielectric");
   assert.equal(stack.destinationTrace.role, "destination-signal-trace");
   assert.deepEqual(stack.layerOrder, [
-    "signal-trace",
+    "source-signal-trace",
     "dielectric",
     "reference-plane",
     "lower-dielectric",
@@ -924,6 +941,50 @@ function primitiveAxisRangeM(primitive, axis) {
 function rangesOverlap(first, second) {
   return first.minimum < second.maximum && second.minimum < first.maximum;
 }
+
+test("via transition exposes one ordered signal path without parallel trace stubs", async () => {
+  const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
+  const stack = createPcbStack({ splitPlane: false, viaTransition: true });
+  const byRole = new Map(stack.viaTransition.children.map((part) => [part.role, part]));
+  const topPad = byRole.get("signal-via-top-pad");
+  const barrel = byRole.get("signal-via-barrel");
+  const bottomPad = byRole.get("signal-via-bottom-pad");
+  const sourceX = primitiveAxisRangeM(stack.trace, "x");
+  const destinationX = primitiveAxisRangeM(stack.destinationTrace, "x");
+  const topPadX = primitiveAxisRangeM(topPad, "x");
+  const bottomPadX = primitiveAxisRangeM(bottomPad, "x");
+  const viaXM = barrel.geometry.centerM.x;
+
+  assert.equal(stack.trace.id, "source-signal-trace");
+  assert.equal(sourceX.minimum, -stack.dimensions.lengthM / 2);
+  assert.ok(Math.abs(sourceX.maximum - viaXM) < 1e-15);
+  assert.ok(Math.abs(destinationX.minimum - viaXM) < 1e-15);
+  assert.equal(destinationX.maximum, stack.dimensions.lengthM / 2);
+  assert.ok(Math.abs(sourceX.maximum - destinationX.minimum) < 1e-15);
+  assert.equal(rangesOverlap(sourceX, destinationX), false);
+  assert.equal(rangesOverlap(sourceX, topPadX), true);
+  assert.equal(rangesOverlap(destinationX, bottomPadX), true);
+  assert.equal(topPad.geometry.centerM.x, viaXM);
+  assert.equal(bottomPad.geometry.centerM.x, viaXM);
+
+  assert.deepEqual(
+    stack.currentPath.steps.map((step) => step.primitiveId),
+    [
+      "source-signal-trace",
+      "signal-via-top-pad",
+      "signal-via-barrel",
+      "signal-via-bottom-pad",
+      "destination-signal-trace",
+    ],
+  );
+  assert.deepEqual(
+    stack.currentPath.steps.map((step) => step.order),
+    [1, 2, 3, 4, 5],
+  );
+  assert.strictEqual(stack.viaTransition.currentPath, stack.currentPath);
+  assert.equal(stack.currentPath.junctionM.x, viaXM);
+  assert.equal(stack.currentPath.direction, "source-to-destination");
+});
 
 test("via transition clears the reference plane and lands on an isolated signal layer", async () => {
   const { createPcbStack } = await import("../app/labs/three-d/pcb-geometry.js");
@@ -1133,6 +1194,81 @@ test("pcb stack rejects non-boolean topology flags with stable errors", async ()
     () => createPcbStack({ viaTransition: 1 }),
     { name: "TypeError", message: "viaTransition must be a boolean" },
   );
+});
+
+test("field geometry rejects impractical finite extremes and keeps supported points finite", async () => {
+  const { createFieldLoops } = await import("../app/labs/three-d/field-lines.js");
+  const dimensions = alignedFieldDimensions();
+
+  for (const field of [
+    "lengthM",
+    "widthM",
+    "traceWidthM",
+    "traceThicknessM",
+  ]) {
+    assert.throws(
+      () => createFieldLoops({
+        kind: "E",
+        count: 3,
+        dimensions: { ...dimensions, [field]: Number.MAX_VALUE },
+      }),
+      {
+        name: "TypeError",
+        message: `${field} exceeds the supported 10 m learning-model range`,
+      },
+    );
+  }
+  for (const [field, axis] of [
+    ["originM", "x"],
+    ["currentCenterM", "z"],
+  ]) {
+    assert.throws(
+      () => createFieldLoops({
+        kind: "H",
+        count: 3,
+        dimensions: {
+          ...dimensions,
+          [field]: { ...dimensions[field], [axis]: Number.MAX_VALUE },
+        },
+      }),
+      {
+        name: "TypeError",
+        message: `${field}.${axis} exceeds the supported ±10 m learning-model range`,
+      },
+    );
+  }
+  assert.throws(
+    () => createFieldLoops({
+      kind: "E",
+      count: 3,
+      dimensions: {
+        ...dimensions,
+        traceSurfaceYM: Number.MAX_VALUE,
+      },
+    }),
+    {
+      name: "TypeError",
+      message: "traceSurfaceYM exceeds the supported ±10 m learning-model range",
+    },
+  );
+
+  const supported = alignedFieldDimensions({
+    lengthM: 10,
+    widthM: 10,
+    traceWidthM: 1,
+    traceThicknessM: 0.1,
+    traceSurfaceYM: 5,
+    referenceSurfaceYM: -5,
+    currentCenterM: { x: 9, y: 5.05, z: -9 },
+    originM: { x: -9, y: 9, z: 9 },
+    samples: 256,
+  });
+  for (const kind of ["E", "H"]) {
+    const model = createFieldLoops({ kind, count: 64, dimensions: supported });
+    assert.ok(model.lines.every((line) => line.points.every(({ positionM }) => (
+      Object.values(positionM).every(Number.isFinite)
+    ))));
+  }
 });
 
 test("field loop inputs are bounded and reject unsupported field kinds and dimensions", async () => {

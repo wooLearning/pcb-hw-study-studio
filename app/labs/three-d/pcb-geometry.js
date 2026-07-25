@@ -83,13 +83,23 @@ export function createPcbStack(options = {}) {
   const topTraceCenterYM = referenceTopYM + dielectricHeightM + copperThicknessM / 2;
   const bottomTraceCenterYM =
     referenceBottomYM - lowerDielectricHeightM - copperThicknessM / 2;
+  const viaCenterXM = lengthM * 0.18;
+  const boardMinimumXM = -lengthM / 2;
+  const boardMaximumXM = lengthM / 2;
+  const sourceTraceMinimumXM = boardMinimumXM;
+  const sourceTraceMaximumXM = viaTransition ? viaCenterXM : boardMaximumXM;
+  const sourceTraceLengthM = sourceTraceMaximumXM - sourceTraceMinimumXM;
 
   const trace = boxPrimitive({
-    id: "signal-trace",
-    role: "signal-trace",
+    id: viaTransition ? "source-signal-trace" : "signal-trace",
+    role: viaTransition ? "source-signal-trace" : "signal-trace",
     color: COLORS.trace,
-    centerM: positionM(0, topTraceCenterYM, 0),
-    sizeM: positionM(lengthM, copperThicknessM, traceWidthM),
+    centerM: positionM(
+      (sourceTraceMinimumXM + sourceTraceMaximumXM) / 2,
+      topTraceCenterYM,
+      0,
+    ),
+    sizeM: positionM(sourceTraceLengthM, copperThicknessM, traceWidthM),
   });
   const dielectric = boxPrimitive({
     id: "dielectric",
@@ -112,24 +122,36 @@ export function createPcbStack(options = {}) {
   referencePlane.enabled = !splitPlane;
   referencePlane.subtractivePrimitiveIds = [];
 
-  const lowerDielectric = boxPrimitive({
-    id: "lower-dielectric",
-    role: "lower-dielectric",
-    color: COLORS.dielectric,
-    centerM: positionM(
-      0,
-      referenceBottomYM - lowerDielectricHeightM / 2,
-      0,
-    ),
-    sizeM: positionM(lengthM, lowerDielectricHeightM, widthM),
-  });
-  const destinationTrace = boxPrimitive({
-    id: "destination-signal-trace",
-    role: "destination-signal-trace",
-    color: COLORS.trace,
-    centerM: positionM(0, bottomTraceCenterYM, 0),
-    sizeM: positionM(lengthM, copperThicknessM, traceWidthM),
-  });
+  const lowerDielectric = viaTransition
+    ? boxPrimitive({
+        id: "lower-dielectric",
+        role: "lower-dielectric",
+        color: COLORS.dielectric,
+        centerM: positionM(
+          0,
+          referenceBottomYM - lowerDielectricHeightM / 2,
+          0,
+        ),
+        sizeM: positionM(lengthM, lowerDielectricHeightM, widthM),
+      })
+    : null;
+  const destinationTrace = viaTransition
+    ? boxPrimitive({
+        id: "destination-signal-trace",
+        role: "destination-signal-trace",
+        color: COLORS.trace,
+        centerM: positionM(
+          (viaCenterXM + boardMaximumXM) / 2,
+          bottomTraceCenterYM,
+          0,
+        ),
+        sizeM: positionM(
+          boardMaximumXM - viaCenterXM,
+          copperThicknessM,
+          traceWidthM,
+        ),
+      })
+    : null;
 
   const splitGapM = 0.0012;
   const splitHalfLengthM = (lengthM - splitGapM) / 2;
@@ -163,7 +185,6 @@ export function createPcbStack(options = {}) {
       }
     : null;
 
-  const viaCenterXM = lengthM * 0.18;
   const viaBarrelDiameterM = 0.0004;
   const viaPadDiameterM = 0.0009;
   const antipadDiameterM = 0.0014;
@@ -193,6 +214,60 @@ export function createPcbStack(options = {}) {
     }
   }
 
+  const viaBarrel = viaTransition
+    ? cylinderPrimitive({
+        id: "signal-via-barrel",
+        role: "signal-via-barrel",
+        color: COLORS.trace,
+        centerM: positionM(
+          viaCenterXM,
+          (topTraceCenterYM + bottomTraceCenterYM) / 2,
+          0,
+        ),
+        diameterM: viaBarrelDiameterM,
+        heightM: topTraceCenterYM - bottomTraceCenterYM,
+      })
+    : null;
+  const topPad = viaTransition
+    ? cylinderPrimitive({
+        id: "signal-via-top-pad",
+        role: "signal-via-top-pad",
+        color: COLORS.trace,
+        centerM: positionM(viaCenterXM, topTraceCenterYM, 0),
+        diameterM: viaPadDiameterM,
+        heightM: copperThicknessM,
+      })
+    : null;
+  const bottomPad = viaTransition
+    ? cylinderPrimitive({
+        id: "signal-via-bottom-pad",
+        role: "signal-via-bottom-pad",
+        color: COLORS.trace,
+        centerM: positionM(viaCenterXM, bottomTraceCenterYM, 0),
+        diameterM: viaPadDiameterM,
+        heightM: copperThicknessM,
+      })
+    : null;
+  const currentPath = viaTransition
+    ? {
+        id: "signal-via-current-path",
+        role: "continuous-signal-current-path",
+        unit: "m",
+        direction: "source-to-destination",
+        junctionM: positionM(viaCenterXM, referenceCenterYM, 0),
+        steps: [
+          { order: 1, primitiveId: trace.id, role: trace.role },
+          { order: 2, primitiveId: topPad.id, role: topPad.role },
+          { order: 3, primitiveId: viaBarrel.id, role: viaBarrel.role },
+          { order: 4, primitiveId: bottomPad.id, role: bottomPad.role },
+          {
+            order: 5,
+            primitiveId: destinationTrace.id,
+            role: destinationTrace.role,
+          },
+        ],
+      }
+    : null;
   const viaTransitionGroup = viaTransition
     ? {
         id: "signal-via-transition",
@@ -202,36 +277,8 @@ export function createPcbStack(options = {}) {
         sourceLayerId: trace.id,
         destinationLayerId: destinationTrace.id,
         antipad,
-        children: [
-          cylinderPrimitive({
-            id: "signal-via-barrel",
-            role: "signal-via-barrel",
-            color: COLORS.trace,
-            centerM: positionM(
-              viaCenterXM,
-              (topTraceCenterYM + bottomTraceCenterYM) / 2,
-              0,
-            ),
-            diameterM: viaBarrelDiameterM,
-            heightM: topTraceCenterYM - bottomTraceCenterYM,
-          }),
-          cylinderPrimitive({
-            id: "signal-via-top-pad",
-            role: "signal-via-top-pad",
-            color: COLORS.trace,
-            centerM: positionM(viaCenterXM, topTraceCenterYM, 0),
-            diameterM: viaPadDiameterM,
-            heightM: copperThicknessM,
-          }),
-          cylinderPrimitive({
-            id: "signal-via-bottom-pad",
-            role: "signal-via-bottom-pad",
-            color: COLORS.trace,
-            centerM: positionM(viaCenterXM, bottomTraceCenterYM, 0),
-            diameterM: viaPadDiameterM,
-            heightM: copperThicknessM,
-          }),
-        ],
+        currentPath,
+        children: [viaBarrel, topPad, bottomPad],
       }
     : null;
 
@@ -256,17 +303,23 @@ export function createPcbStack(options = {}) {
       lengthM,
       widthM,
       dielectricHeightM,
-      lowerDielectricHeightM,
       copperThicknessM,
       traceWidthM,
+      ...(viaTransition ? { lowerDielectricHeightM } : {}),
     },
-    layerOrder: [
-      trace.id,
-      dielectric.id,
-      referencePlane.id,
-      lowerDielectric.id,
-      destinationTrace.id,
-    ],
+    layerOrder: viaTransition
+      ? [
+          trace.id,
+          dielectric.id,
+          referencePlane.id,
+          lowerDielectric.id,
+          destinationTrace.id,
+        ]
+      : [
+          trace.id,
+          dielectric.id,
+          referencePlane.id,
+        ],
     trace,
     dielectric,
     referencePlane,
@@ -274,6 +327,7 @@ export function createPcbStack(options = {}) {
     destinationTrace,
     splitPlane: splitPlaneGroup,
     viaTransition: viaTransitionGroup,
+    currentPath,
     subtractivePrimitives: antipad ? [antipad] : [],
   });
 }
