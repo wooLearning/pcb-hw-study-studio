@@ -5,16 +5,20 @@ import { segmentsToText } from "./segments.js";
 
 const blockText = (block) => block.segments?.length ? segmentsToText(block.segments) : block.body;
 
+function hasInlineLab(lesson, labId) {
+  return lesson.blocks.some((block) =>
+    block.segments?.some((segment) => segment.kind === "lab" && segment.id === labId));
+}
+
 export function renderLesson(lesson, context) {
   const tags = (lesson.tags ?? []).map((tag) => `<span>${escapeHtml(tag)}</span>`).join("");
   const diagram = lesson.diagram ? `<figure class="lesson-figure">
     <img src="${escapeHtml(lesson.diagram)}" alt="${escapeHtml(lesson.title)} 핵심 구조 다이어그램" loading="lazy">
     <figcaption>구조를 따라가며 전압·전류·장·귀환 경로를 함께 읽어 보세요.</figcaption>
   </figure>` : "";
-  const lab = lesson.lab ? `<section class="lab-invitation">
-    <div><small>INTERACTIVE LAB</small><h2>변수를 움직여 원리를 확인하세요</h2><p>수식의 각 항을 직접 바꾸고 파형·임피던스·판정값이 어떻게 반응하는지 관찰합니다.</p></div>
-    <button type="button" data-lab="${escapeHtml(lesson.lab)}">LAB 실행 <span>→</span></button>
-  </section>` : "";
+  const lab = lesson.lab && !hasInlineLab(lesson, lesson.lab)
+    ? `<section class="inline-lab" data-inline-lab="${escapeHtml(lesson.lab)}" aria-label="${escapeHtml(lesson.title)} 인터랙티브 실험"></section>`
+    : "";
 
   return `<article class="lesson-page" data-lesson="${escapeHtml(lesson.id)}">
     <header class="lesson-hero">

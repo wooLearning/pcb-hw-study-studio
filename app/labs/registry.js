@@ -203,8 +203,7 @@ function canvasPlot(canvas, plotter) {
   ctx.stroke();
 }
 
-export function mountLab(id, host) {
-  const config = configs[id] ?? configs["debug-tree"];
+function mountConfiguredLab(config, host, id) {
   const values = Object.fromEntries(config.params.map(([key, , , , , initial]) => [key, initial]));
   const controls = config.params.map(([key, label, min, max, step, initial, unit]) => `<label class="lab-control">
     <span>${escapeHtml(label)} <output data-output="${key}">${initial} ${escapeHtml(unit)}</output></span>
@@ -221,17 +220,60 @@ export function mountLab(id, host) {
 
   const canvas = host.querySelector("canvas");
   const readout = host.querySelector(".lab-readout");
+  let frameId = null;
+  let active = true;
   const update = () => {
     const reading = config.read(values);
     readout.innerHTML = `<span><small>${escapeHtml(reading[0])}</small><strong>${escapeHtml(reading[1])}</strong></span><span><small>${escapeHtml(reading[2])}</small><strong>${escapeHtml(reading[3])}</strong></span>`;
     canvasPlot(canvas, config.plot(values));
   };
-  host.querySelectorAll("input").forEach((input) => input.addEventListener("input", () => {
-    values[input.name] = Number(input.value);
-    const unit = config.params.find(([key]) => key === input.name)[6];
-    host.querySelector(`[data-output="${input.name}"]`).textContent = `${input.value} ${unit}`;
-    update();
-  }));
+  const listeners = [...host.querySelectorAll("input")].map((input) => {
+    const onInput = () => {
+      values[input.name] = Number(input.value);
+      const unit = config.params.find(([key]) => key === input.name)[6];
+      host.querySelector(`[data-output="${input.name}"]`).textContent = `${input.value} ${unit}`;
+      if (typeof globalThis.requestAnimationFrame !== "function") {
+        update();
+        return;
+      }
+      if (frameId !== null) return;
+      frameId = globalThis.requestAnimationFrame(() => {
+        frameId = null;
+        if (active) update();
+      });
+    };
+    input.addEventListener("input", onInput);
+    return [input, onInput];
+  });
   update();
-  return { destroy() {} };
+
+  return () => {
+    if (!active) return;
+    active = false;
+    listeners.forEach(([input, listener]) => input.removeEventListener("input", listener));
+    if (frameId !== null) {
+      globalThis.cancelAnimationFrame?.(frameId);
+      frameId = null;
+    }
+  };
+}
+
+export function getLab(id) {
+  const config = configs[id];
+  if (!config) return null;
+
+  let cleanup = () => {};
+  return {
+    title: config.title,
+    kind: "two-d",
+    mount(container) {
+      cleanup();
+      cleanup = mountConfiguredLab(config, container, id);
+      return cleanup;
+    },
+    dispose() {
+      cleanup();
+      cleanup = () => {};
+    },
+  };
 }

@@ -95,7 +95,7 @@ test("course rail creates escaped unique DOM ids and lesson URLs", () => {
   assert.doesNotMatch(html, /onclick="boom"/);
 });
 
-test("lesson renderer creates block sections, lab action and navigation", () => {
+test("lesson renderer creates block sections, inline lab and navigation", () => {
   const html = renderLesson(course[0].lessons[0], {
     part: course[0],
     previous: null,
@@ -103,7 +103,8 @@ test("lesson renderer creates block sections, lab action and navigation", () => 
     completed: false,
   });
   assert.match(html, /data-block="question"/);
-  assert.match(html, /data-lab="db-scale"/);
+  assert.match(html, /data-inline-lab="db-scale"/);
+  assert.doesNotMatch(html, /data-lab=/);
   assert.match(html, /href="#\/lesson\/next"/);
 });
 
