@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" role="img" aria-labelledby="title desc">
+  <title id="title">전하에서 검증까지의 학습 지도</title>
+  <desc id="desc">전하와 장, 회로 모델, PCB 구조, 측정, 검증이 순환하는 구조</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#06131d"/><stop offset="1" stop-color="#0c2630"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8z" fill="#79eeab"/></marker>
+  </defs>
+  <rect width="1200" height="500" fill="url(#bg)"/>
+  <g stroke="#27434a" opacity=".5"><path d="M0 100h1200M0 200h1200M0 300h1200M0 400h1200"/><path d="M200 0v500M400 0v500M600 0v500M800 0v500M1000 0v500"/></g>
+  <text x="70" y="60" fill="#79eeab" font-family="monospace" font-size="14" letter-spacing="3">ONE PHYSICAL SYSTEM · MULTIPLE MODELS</text>
+  <g fill="none" stroke="#79eeab" stroke-width="2" marker-end="url(#arrow)" opacity=".9">
+    <path d="M205 250H330"/><path d="M455 250H580"/><path d="M705 250H830"/><path d="M955 250h105"/>
+  </g>
+  <g font-family="sans-serif" text-anchor="middle">
+    <g transform="translate(135 250)">
+      <circle r="70" fill="#0a1c25" stroke="#56d6e7" stroke-width="2"/>
+      <circle r="24" fill="none" stroke="#56d6e7"/><circle cx="-9" cy="-4" r="4" fill="#79eeab"/><circle cx="11" cy="8" r="4" fill="#ffbf57"/>
+      <text y="100" fill="#e5f1ed" font-size="22" font-weight="700">전하 · 장</text><text y="124" fill="#7f9790" font-size="13">energy &amp; field</text>
+    </g>
+    <g transform="translate(385 250)">
+      <rect x="-70" y="-70" width="140" height="140" rx="18" fill="#0a1c25" stroke="#a993ff" stroke-width="2"/>
+      <path d="M-40 5h24l10-30 20 60 12-30h30" fill="none" stroke="#a993ff" stroke-width="4"/>
+      <text y="100" fill="#e5f1ed" font-size="22" font-weight="700">회로 모델</text><text y="124" fill="#7f9790" font-size="13">R · L · C · devices</text>
+    </g>
+    <g transform="translate(635 250)">
+      <path d="M-76-55H76V55H-76z" fill="#0a1c25" stroke="#79eeab" stroke-width="2"/>
+      <path d="M-55-28H10v24h45M-55 25h32V4h34" fill="none" stroke="#79eeab" stroke-width="6"/>
+      <circle cx="-55" cy="-28" r="7" fill="#ffbf57"/><circle cx="55" cy="-4" r="7" fill="#ff786e"/>
+      <text y="100" fill="#e5f1ed" font-size="22" font-weight="700">PCB 구조</text><text y="124" fill="#7f9790" font-size="13">geometry &amp; return</text>
+    </g>
+    <g transform="translate(885 250)">
+      <circle r="70" fill="#0a1c25" stroke="#ffbf57" stroke-width="2"/>
+      <path d="M-42 9h18l10-32 20 58 15-46 12 20h18" fill="none" stroke="#ffbf57" stroke-width="4" filter="url(#glow)"/>
+      <text y="100" fill="#e5f1ed" font-size="22" font-weight="700">측정</text><text y="124" fill="#7f9790" font-size="13">probe &amp; evidence</text>
+    </g>
+    <g transform="translate(1115 250)">
+      <path d="M0-72 67-35 55 47 0 78-55 47-67-35z" fill="#0a1c25" stroke="#ff786e" stroke-width="2"/>
+      <path d="m-26 2 18 20 38-46" fill="none" stroke="#ff786e" stroke-width="6"/>
+      <text y="110" fill="#e5f1ed" font-size="22" font-weight="700">검증</text><text y="134" fill="#7f9790" font-size="13">decision &amp; feedback</text>
+    </g>
+  </g>
+  <path d="M1115 400C880 475 345 475 135 400" fill="none" stroke="#56d6e7" stroke-dasharray="6 8" marker-end="url(#arrow)"/>
+  <text x="625" y="462" text-anchor="middle" fill="#56d6e7" font-family="sans-serif" font-size="14">관측 결과는 다시 모델과 설계를 고친다</text>
+</svg>

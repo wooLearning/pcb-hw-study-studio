@@ -1,0 +1,9 @@
+@page { margin: 16mm; size: A4; }
+* { color: #111 !important; background: #fff !important; box-shadow: none !important; }
+.instrument-bar, .course-rail, .lab-dock, .lab-invitation, .completion-card, .lesson-nav, .drawer-shade { display: none !important; }
+.studio-shell { display: block; padding: 0; }
+#lesson-stage { display: block; background: #fff; }
+.lesson-page, .tool-page { width: 100%; padding: 0; }
+.lesson-hero h1 { font-size: 28pt; }
+.lesson-block { break-inside: avoid; border: 1px solid #bbb; }
+.lesson-figure { break-inside: avoid; }

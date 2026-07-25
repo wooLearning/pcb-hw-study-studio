@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" role="img" aria-labelledby="t d">
+  <title id="t">연속 기준면과 슬롯 위의 귀환 경로 비교</title><desc id="d">연속면에서는 신호 아래를 따르고 슬롯에서는 우회하는 고주파 귀환 전류</desc>
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8z" fill="#79eeab"/></marker><filter id="gl"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+  <rect width="1200" height="500" fill="#07151e"/>
+  <text x="55" y="50" fill="#79eeab" font-family="monospace" font-size="14" letter-spacing="3">RETURN PATH · CURRENT FOLLOWS IMPEDANCE</text>
+  <g transform="translate(55 85)">
+    <rect width="510" height="340" rx="14" fill="#0c222b" stroke="#27434a"/><text x="24" y="38" fill="#dcebe7" font-family="sans-serif" font-size="19" font-weight="700">연속 기준면</text>
+    <path d="M50 105H455" stroke="#d39b36" stroke-width="14"/><path d="M70 105H440" stroke="#79eeab" stroke-width="4" marker-end="url(#a)" filter="url(#gl)"/>
+    <rect x="35" y="230" width="440" height="28" fill="#33565a"/>
+    <path d="M438 244H78" stroke="#56d6e7" stroke-width="5" marker-end="url(#a)"/>
+    <path d="M70 130C120 210 390 210 440 130" fill="none" stroke="#56d6e7" stroke-dasharray="5 6" opacity=".5"/>
+    <text x="255" y="305" text-anchor="middle" fill="#86a49d" font-family="sans-serif" font-size="15">작은 루프 · 낮은 L · 작은 방사</text>
+  </g>
+  <g transform="translate(635 85)">
+    <rect width="510" height="340" rx="14" fill="#0c222b" stroke="#6d3a3a"/><text x="24" y="38" fill="#dcebe7" font-family="sans-serif" font-size="19" font-weight="700">기준면 슬롯</text>
+    <path d="M50 105H455" stroke="#d39b36" stroke-width="14"/><path d="M70 105H440" stroke="#79eeab" stroke-width="4" marker-end="url(#a)" filter="url(#gl)"/>
+    <path d="M35 230H218M292 230H475" stroke="#33565a" stroke-width="28"/>
+    <path d="M438 244H315C290 244 290 305 255 305S220 244 195 244H78" fill="none" stroke="#ff786e" stroke-width="5" marker-end="url(#a)"/>
+    <path d="M70 130C80 335 430 335 440 130" fill="none" stroke="#ff786e" stroke-dasharray="5 6" opacity=".65"/>
+    <text x="255" y="325" text-anchor="middle" fill="#ff8b81" font-family="sans-serif" font-size="15">우회 루프 · 공통모드 · 방사 증가</text>
+  </g>
+</svg>

@@ -1,0 +1,86 @@
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap");
+
+:root {
+  color-scheme: dark;
+  --font-sans: "Noto Sans KR", "Pretendard", "Apple SD Gothic Neo", sans-serif;
+  --font-mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --ink-0: #f3f7f4;
+  --ink-1: #c8d3cf;
+  --ink-2: #879892;
+  --ink-3: #566a64;
+  --surface-0: #061019;
+  --surface-1: #0a1721;
+  --surface-2: #0e202b;
+  --surface-3: #142b36;
+  --paper: #f3f0e8;
+  --paper-ink: #12201e;
+  --paper-muted: #5b6965;
+  --line: rgba(174, 202, 194, .14);
+  --line-strong: rgba(174, 202, 194, .26);
+  --phosphor: #79eeab;
+  --phosphor-dim: #2fac6a;
+  --amber: #ffbf57;
+  --cyan: #56d6e7;
+  --coral: #ff786e;
+  --violet: #a993ff;
+  --shadow: 0 18px 58px rgba(0, 0, 0, .28);
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --topbar: 68px;
+  --rail: 292px;
+  --dock: 356px;
+  --ease: cubic-bezier(.22, .8, .2, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ink-0: #10201d;
+  --ink-1: #344843;
+  --ink-2: #667872;
+  --ink-3: #98a59f;
+  --surface-0: #e4e9e5;
+  --surface-1: #edf1ee;
+  --surface-2: #f7f9f7;
+  --surface-3: #d8e0db;
+  --paper: #fffdf6;
+  --paper-ink: #12201e;
+  --paper-muted: #5b6965;
+  --line: rgba(24, 54, 46, .12);
+  --line-strong: rgba(24, 54, 46, .24);
+  --phosphor: #087d4a;
+  --phosphor-dim: #15945a;
+  --shadow: 0 16px 45px rgba(32, 52, 46, .13);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--surface-0);
+  color: var(--ink-0);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.65;
+  text-rendering: optimizeLegibility;
+}
+button, input { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+a { color: inherit; }
+button { color: inherit; }
+::selection { color: #06110d; background: var(--phosphor); }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+.sr-only {
+  position: absolute !important;
+  width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.skip-link {
+  position: fixed; z-index: 1000; top: 10px; left: 10px;
+  transform: translateY(-150%);
+  padding: 8px 14px; border-radius: 6px;
+  background: var(--amber); color: #171107; text-decoration: none;
+}
+.skip-link:focus { transform: translateY(0); }
+.mobile-only { display: none !important; }

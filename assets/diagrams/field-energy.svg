@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" role="img" aria-labelledby="t d">
+  <title id="t">마이크로스트립의 전기장과 자기장</title><desc id="d">신호 트레이스와 기준면 사이에 집중되는 장과 에너지 흐름</desc>
+  <defs><radialGradient id="g"><stop stop-color="#153946"/><stop offset="1" stop-color="#06131d"/></radialGradient><marker id="a" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7z" fill="#79eeab"/></marker></defs>
+  <rect width="1200" height="500" fill="url(#g)"/>
+  <text x="64" y="56" fill="#79eeab" font-family="monospace" font-size="14" letter-spacing="3">FIELD VIEW · ENERGY LIVES IN SPACE</text>
+  <rect x="210" y="148" width="780" height="34" rx="4" fill="#d39b36"/><text x="1012" y="171" fill="#ffbf57" font-family="sans-serif" font-size="15">SIGNAL</text>
+  <rect x="80" y="416" width="1040" height="24" fill="#b77c25"/><text x="1030" y="470" fill="#ffbf57" font-family="sans-serif" font-size="15">REFERENCE PLANE</text>
+  <g fill="none" stroke="#56d6e7" stroke-width="2" opacity=".9">
+    <path d="M250 182C190 250 180 350 250 416"/><path d="M350 182C300 250 300 355 350 416"/><path d="M470 182C440 255 440 350 470 416"/><path d="M600 182V416"/><path d="M730 182C760 255 760 350 730 416"/><path d="M850 182C900 250 900 355 850 416"/><path d="M950 182C1010 250 1020 350 950 416"/>
+  </g>
+  <g fill="none" stroke="#a993ff" stroke-dasharray="8 7" opacity=".8"><ellipse cx="600" cy="260" rx="290" ry="62"/><ellipse cx="600" cy="302" rx="360" ry="96"/></g>
+  <g stroke="#79eeab" stroke-width="3" marker-end="url(#a)"><path d="M300 116h170"/><path d="M520 116h170"/><path d="M740 116h170"/></g>
+  <g font-family="sans-serif"><text x="520" y="96" fill="#dcebe7" font-size="17">S = E × H</text><text x="520" y="332" fill="#56d6e7" font-size="15">전기장 E</text><text x="790" y="300" fill="#a993ff" font-size="15">자기장 H</text><text x="410" y="390" fill="#79eeab" font-size="15">에너지는 두 도체 사이 유전체를 따라 진행</text></g>
+</svg>

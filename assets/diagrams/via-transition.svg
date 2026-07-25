@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" role="img" aria-labelledby="t d">
+  <title id="t">신호 비아의 기준면 전환과 스텁</title><desc id="d">신호 비아 옆 리턴 비아와 사용하지 않는 비아 스텁 구조</desc>
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8z" fill="#79eeab"/></marker></defs>
+  <rect width="1200" height="500" fill="#07151e"/>
+  <text x="55" y="54" fill="#79eeab" font-family="monospace" font-size="14" letter-spacing="3">VIA TRANSITION · A SMALL 3D CIRCUIT</text>
+  <g transform="translate(80 100)">
+    <g stroke="#5b7470" stroke-width="15"><path d="M20 25H1020"/><path d="M20 125H1020"/><path d="M20 225H1020"/><path d="M20 325H1020"/></g>
+    <g fill="#d59a30" stroke="#ffbf57"><rect x="350" y="7" width="40" height="336" rx="16"/><rect x="590" y="7" width="36" height="336" rx="16"/></g>
+    <path d="M60 10H370V225H890" fill="none" stroke="#79eeab" stroke-width="7" marker-end="url(#a)"/>
+    <path d="M370 225v100" stroke="#ff786e" stroke-width="7" stroke-dasharray="8 7"/>
+    <path d="M608 125v100" stroke="#56d6e7" stroke-width="5" marker-end="url(#a)"/>
+    <path d="M350 52C290 76 290 173 350 202M390 52C450 76 450 173 390 202" fill="none" stroke="#a993ff" opacity=".7"/>
+    <g font-family="sans-serif" font-size="15"><text x="290" y="-20" fill="#dcebe7">SIGNAL VIA</text><text x="635" y="180" fill="#56d6e7">RETURN VIA</text><text x="405" y="312" fill="#ff786e">unused stub</text><text x="760" y="272" fill="#79eeab">L1 → L3</text></g>
+  </g>
+</svg>

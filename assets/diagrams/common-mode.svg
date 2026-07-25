@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" role="img" aria-labelledby="t d">
+  <title id="t">차동모드와 공통모드 전류</title><desc id="d">두 선에서 반대 방향인 차동 전류와 같은 방향인 공통모드 전류 비교</desc>
+  <defs><marker id="a1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8z" fill="#79eeab"/></marker><marker id="a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8z" fill="#ff786e"/></marker></defs>
+  <rect width="1200" height="500" fill="#07151e"/>
+  <text x="55" y="54" fill="#79eeab" font-family="monospace" font-size="14" letter-spacing="3">MODE CONVERSION · BALANCE IS A GEOMETRY PROPERTY</text>
+  <g transform="translate(60 100)" font-family="sans-serif">
+    <rect width="510" height="310" rx="14" fill="#0c222b" stroke="#2d4c50"/><text x="28" y="42" fill="#dcebe7" font-size="20" font-weight="700">차동모드</text>
+    <path d="M70 120H440M70 190H440" stroke="#546f70" stroke-width="9"/>
+    <path d="M90 120H420" stroke="#79eeab" stroke-width="4" marker-end="url(#a1)"/><path d="M420 190H90" stroke="#79eeab" stroke-width="4" marker-end="url(#a1)"/>
+    <path d="M90 98C160 50 350 50 420 98M90 212C160 260 350 260 420 212" fill="none" stroke="#56d6e7" stroke-dasharray="5 6" opacity=".65"/>
+    <text x="255" y="286" text-anchor="middle" fill="#7f9790" font-size="14">쌍 내부에서 귀환 · 원거리장 상쇄</text>
+  </g>
+  <g transform="translate(630 100)" font-family="sans-serif">
+    <rect width="510" height="310" rx="14" fill="#0c222b" stroke="#6b3b3b"/><text x="28" y="42" fill="#dcebe7" font-size="20" font-weight="700">공통모드</text>
+    <path d="M70 120H440M70 190H440" stroke="#546f70" stroke-width="9"/>
+    <path d="M90 120H420M90 190H420" stroke="#ff786e" stroke-width="4" marker-end="url(#a2)"/>
+    <path d="M80 95C-10 30-10 280 80 215M430 95C520 30 520 280 430 215" fill="none" stroke="#ff786e" stroke-dasharray="5 6" opacity=".72"/>
+    <text x="255" y="286" text-anchor="middle" fill="#ff8f86" font-size="14">외부 구조로 귀환 · 케이블이 안테나화</text>
+  </g>
+</svg>

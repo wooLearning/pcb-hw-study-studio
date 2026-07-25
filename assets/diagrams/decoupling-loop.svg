@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" role="img" aria-labelledby="t d">
+  <title id="t">디커플링 커패시터의 고주파 전류 루프</title><desc id="d">IC 전원 핀에서 커패시터와 접지면으로 닫히는 짧은 루프와 나쁜 긴 루프 비교</desc>
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8z" fill="#79eeab"/></marker><filter id="g"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+  <rect width="1200" height="500" fill="#07151e"/>
+  <text x="55" y="54" fill="#79eeab" font-family="monospace" font-size="14" letter-spacing="3">DECOUPLING · CLOSE THE HIGH-FREQUENCY LOOP</text>
+  <g transform="translate(70 90)" font-family="sans-serif">
+    <rect width="485" height="330" rx="14" fill="#0c222b" stroke="#2c4b4f"/><text x="24" y="38" fill="#79eeab" font-size="18" font-weight="700">SHORT LOOP</text>
+    <rect x="170" y="80" width="150" height="105" rx="10" fill="#17343c" stroke="#56d6e7"/><text x="245" y="138" text-anchor="middle" fill="#dcebe7" font-size="18">IC</text>
+    <rect x="55" y="92" width="62" height="40" fill="#d39b36"/><path d="M74 86v52M98 86v52" stroke="#06131d" stroke-width="5"/><text x="86" y="72" text-anchor="middle" fill="#ffbf57" font-size="13">CDEC</text>
+    <rect x="35" y="247" width="415" height="24" fill="#395c5e"/>
+    <path d="M117 110H170M185 185v74H98V132" fill="none" stroke="#79eeab" stroke-width="6" marker-end="url(#a)" filter="url(#g)"/>
+    <text x="245" y="305" text-anchor="middle" fill="#7f9790" font-size="14">작은 면적 · 낮은 ESL · 작은 ΔV</text>
+  </g>
+  <g transform="translate(645 90)" font-family="sans-serif">
+    <rect width="485" height="330" rx="14" fill="#0c222b" stroke="#683d3d"/><text x="24" y="38" fill="#ff786e" font-size="18" font-weight="700">LONG LOOP</text>
+    <rect x="270" y="80" width="150" height="105" rx="10" fill="#17343c" stroke="#56d6e7"/><text x="345" y="138" text-anchor="middle" fill="#dcebe7" font-size="18">IC</text>
+    <rect x="40" y="92" width="62" height="40" fill="#d39b36"/><path d="M59 86v52M83 86v52" stroke="#06131d" stroke-width="5"/><text x="71" y="72" text-anchor="middle" fill="#ffbf57" font-size="13">CDEC</text>
+    <rect x="35" y="247" width="415" height="24" fill="#395c5e"/>
+    <path d="M102 110H270M285 185v74H83V132" fill="none" stroke="#ff786e" stroke-width="6" marker-end="url(#a)"/>
+    <path d="M100 216C180 190 225 190 286 216" fill="none" stroke="#ff786e" stroke-dasharray="5 6" opacity=".6"/>
+    <text x="245" y="305" text-anchor="middle" fill="#ff8f86" font-size="14">큰 면적 · L·di/dt 증가 · 방사 증가</text>
+  </g>
+</svg>

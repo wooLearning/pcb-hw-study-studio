@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" role="img" aria-labelledby="t d">
+  <title id="t">6층 PCB 스택업과 장의 구속</title><desc id="d">신호층에 인접한 기준면과 전원 접지 평면쌍</desc>
+  <rect width="1200" height="500" fill="#07151e"/>
+  <text x="55" y="54" fill="#79eeab" font-family="monospace" font-size="14" letter-spacing="3">STACKUP · EVERY SIGNAL NEEDS A REFERENCE</text>
+  <g transform="translate(160 92)" font-family="sans-serif">
+    <g fill="#d59a30"><rect x="110" width="760" height="18"/><rect x="110" y="88" width="760" height="12"/><rect x="110" y="154" width="760" height="13"/><rect x="110" y="220" width="760" height="12"/><rect x="110" y="286" width="760" height="13"/><rect x="110" y="370" width="760" height="18"/></g>
+    <g fill="#17333c"><rect x="110" y="18" width="760" height="70"/><rect x="110" y="100" width="760" height="54"/><rect x="110" y="167" width="760" height="53"/><rect x="110" y="232" width="760" height="54"/><rect x="110" y="299" width="760" height="71"/></g>
+    <g fill="#9db0aa" font-size="13" text-anchor="end"><text x="90" y="15">L1 SIGNAL</text><text x="90" y="99">L2 GND</text><text x="90" y="165">L3 SIGNAL</text><text x="90" y="231">L4 POWER</text><text x="90" y="297">L5 GND</text><text x="90" y="386">L6 SIGNAL</text></g>
+    <g fill="none" stroke="#56d6e7" stroke-width="2" opacity=".75"><path d="M310 18C280 40 280 67 310 88M380 18C410 40 410 67 380 88"/><path d="M620 299C590 322 590 348 620 370M690 299C720 322 720 348 690 370"/></g>
+    <g fill="none" stroke="#79eeab" stroke-width="2" opacity=".8"><path d="M505 220v66"/><path d="M535 220v66"/><path d="M565 220v66"/></g>
+    <g fill="#dcebe7" font-size="15"><text x="900" y="58">L1 ↔ L2</text><text x="900" y="78" fill="#79948c">짧은 리턴, 제어 임피던스</text><text x="900" y="250">L4 ↔ L5</text><text x="900" y="270" fill="#79948c">평면쌍 분포 커패시턴스</text><text x="900" y="340">L6 ↔ L5</text><text x="900" y="360" fill="#79948c">인접 GND 기준</text></g>
+  </g>
+</svg>
