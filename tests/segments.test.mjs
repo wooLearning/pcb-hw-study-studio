@@ -33,6 +33,14 @@ test("renderSegments renders figures, labs, notes, and checklists", () => {
   assert.match(html, /<ol class="checklist">/);
 });
 
+test("renderSegments emits an empty figcaption when a figure caption is absent", () => {
+  const html = renderSegments([
+    { kind: "figure", src: "field.svg", alt: "전기장 선" },
+  ]);
+
+  assert.match(html, /<figcaption><\/figcaption>/);
+});
+
 test("renderSegments escapes every dynamic field", () => {
   const html = renderSegments([
     { kind: "paragraph", text: "<script>alert(1)</script>" },

@@ -19,10 +19,8 @@ function renderSegment(segment) {
       return renderItems("ol", "checklist", segment.items);
     case "equation":
       return `<figure class="equation" aria-label="${escapeHtml(segment.label)}"><code>${escapeHtml(segment.expression)}</code><figcaption>${escapeHtml(segment.label)}</figcaption></figure>`;
-    case "figure": {
-      const caption = segment.caption === undefined ? "" : `<figcaption>${escapeHtml(segment.caption)}</figcaption>`;
-      return `<figure class="inline-figure"><img src="${escapeHtml(segment.src)}" alt="${escapeHtml(segment.alt)}" loading="lazy">${caption}</figure>`;
-    }
+    case "figure":
+      return `<figure class="inline-figure"><img src="${escapeHtml(segment.src)}" alt="${escapeHtml(segment.alt)}" loading="lazy"><figcaption>${escapeHtml(segment.caption ?? "")}</figcaption></figure>`;
     case "lab":
       return `<section class="inline-lab" data-inline-lab="${escapeHtml(segment.id)}" aria-label="${escapeHtml(segment.title)}"></section>`;
     case "note":
