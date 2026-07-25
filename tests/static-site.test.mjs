@@ -13,6 +13,15 @@ test("the shell uses course, reader, and page-outline regions", async () => {
   assert.doesNotMatch(html, /LAB ONLINE|LAB DOCK|NO ACTIVE SIGNAL/);
 });
 
+test("the outline stylesheet loads between shell and lesson styles", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const shell = html.indexOf('href="styles/shell.css"');
+  const outline = html.indexOf('href="styles/outline.css"');
+  const lesson = html.indexOf('href="styles/lesson.css"');
+
+  assert.ok(shell >= 0 && outline > shell && lesson > outline);
+});
+
 test("bootstrap does not query or activate removed shell controls", async () => {
   const bootstrap = await readFile(new URL("../app/bootstrap.js", import.meta.url), "utf8");
   for (const selector of [
@@ -40,6 +49,18 @@ test("bootstrap rejects invalid routes before lesson fallback", async () => {
 
   assert.notEqual(invalidGuard, -1, "missing invalid route guard");
   assert.ok(invalidGuard < lessonFallback, "invalid route guard must precede lesson fallback");
+});
+
+test("bootstrap renders lesson outlines and clears observers before every route", async () => {
+  const bootstrap = await readFile(new URL("../app/bootstrap.js", import.meta.url), "utf8");
+  const renderRouteStart = bootstrap.indexOf("function renderRoute(route)");
+  const disconnect = bootstrap.indexOf("outlineObserver?.disconnect()", renderRouteStart);
+  const invalidGuard = bootstrap.indexOf('route.kind === "invalid"', renderRouteStart);
+
+  assert.match(bootstrap, /document\.querySelector\("#page-outline"\)/);
+  assert.match(bootstrap, /renderPageOutline\(sections\)/);
+  assert.match(bootstrap, /observePageOutline\(elements\.outline, sectionElements\)/);
+  assert.ok(disconnect > renderRouteStart && disconnect < invalidGuard);
 });
 
 test("reader print styles remove navigation chrome and collapse the shell", async () => {

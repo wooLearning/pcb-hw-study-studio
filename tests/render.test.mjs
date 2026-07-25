@@ -105,6 +105,30 @@ test("lesson renderer creates block sections, lab action and navigation", () => 
   assert.match(html, /href="#\/lesson\/next"/);
 });
 
+test("lesson blocks emit escaped outline metadata with stable unique ids", () => {
+  const lesson = {
+    ...course[0].lessons[0],
+    blocks: [
+      { id: "shared id", type: "question", title: '먼저 <직관>', body: "질문" },
+      { id: "shared id", type: "question", title: "PCB에서의 의미", body: "답" },
+      { type: "question", title: "한 번 더", body: "확인" },
+    ],
+  };
+
+  const html = renderLesson(lesson, {
+    part: course[0],
+    previous: null,
+    next: null,
+    completed: false,
+  });
+
+  assert.match(html, /id="section-shared-id"/);
+  assert.match(html, /id="section-shared-id-2"/);
+  assert.match(html, /id="section-question-3"/);
+  assert.match(html, /data-outline-title="먼저 &lt;직관&gt;"/);
+  assert.equal(new Set([...html.matchAll(/id="(section-[^"]+)"/g)].map((match) => match[1])).size, 3);
+});
+
 test("lesson renderer encodes adjacent lesson ids as route segments", () => {
   const html = renderLesson(course[0].lessons[0], {
     part: course[0],

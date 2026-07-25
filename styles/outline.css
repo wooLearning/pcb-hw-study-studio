@@ -1,0 +1,71 @@
+.page-outline__inner {
+  padding: 42px 22px;
+}
+
+.page-outline__inner > strong {
+  display: block;
+  margin-bottom: 18px;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+
+.page-outline__inner ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page-outline__inner a {
+  position: relative;
+  display: block;
+  padding: 7px 8px 7px 13px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+  text-decoration: none;
+  transition: color 140ms var(--ease);
+}
+
+.page-outline__inner a::before {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+  content: "";
+}
+
+.page-outline__inner a:hover {
+  color: var(--text-primary);
+}
+
+.page-outline__inner a[aria-current="location"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.page-outline__inner a[aria-current="location"]::before {
+  background: var(--accent);
+}
+
+.page-outline__inner a:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lesson-block[id] {
+  scroll-margin-top: calc(var(--topbar) + 24px);
+}
+
+@media print {
+  .page-outline {
+    display: none !important;
+  }
+}

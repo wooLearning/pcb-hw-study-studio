@@ -4,6 +4,7 @@ import { createRouter, lessonRouteHref } from "./router.js";
 import { buildSearchIndex, searchLessons } from "./search.js";
 import { createStudyStore } from "./store.js";
 import { renderLesson, renderToolPage } from "./render/lesson.js";
+import { observePageOutline, renderPageOutline } from "./render/outline.js";
 import { focusCoursePartToggle, renderCourseRail } from "./render/shell.js";
 import { escapeHtml } from "./utils.js";
 
@@ -24,9 +25,11 @@ const elements = {
   progress: document.querySelector("#progress-bar"),
   progressLabel: document.querySelector("#progress-label"),
   bookmark: document.querySelector("#bookmark-toggle"),
+  outline: document.querySelector("#page-outline"),
   routeStatus: document.querySelector("#route-status"),
 };
 let currentLesson = null;
+let outlineObserver = null;
 
 function updateProgress() {
   const state = store.getState();
@@ -52,6 +55,10 @@ function closeDrawers() {
 }
 
 function renderRoute(route) {
+  outlineObserver?.disconnect();
+  outlineObserver = null;
+  elements.outline.innerHTML = "";
+
   if (route.kind === "invalid") {
     currentLesson = null;
     elements.stage.innerHTML = `<article class="tool-page">
@@ -85,6 +92,13 @@ function renderRoute(route) {
     next: lessons[index + 1] ?? null,
     completed: store.isComplete(lesson.id),
   });
+  const sectionElements = [...elements.stage.querySelectorAll("[id][data-outline-title]")];
+  const sections = sectionElements.map((section) => ({
+    id: section.id,
+    title: section.dataset.outlineTitle,
+  }));
+  elements.outline.innerHTML = renderPageOutline(sections);
+  outlineObserver = observePageOutline(elements.outline, sectionElements);
   elements.bookmark.setAttribute("aria-pressed", String(store.isBookmarked(lesson.id)));
   elements.bookmark.textContent = store.isBookmarked(lesson.id) ? "★" : "☆";
   document.title = `${lesson.title} — ${courseMeta.title}`;
