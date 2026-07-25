@@ -1692,25 +1692,115 @@ test("return path lab control state updates both view models, caption, and reset
   const showE = nodes.find(
     (node) => node.getAttribute("data-control-id") === "show-e",
   );
+  const showCurrent = nodes.find(
+    (node) => node.getAttribute("data-control-id") === "show-current",
+  );
   const reset = nodes.find(
     (node) => node.getAttribute("data-control-id") === "reset-view",
   );
+  const output = nodes.find((node) => node.tagName === "OUTPUT");
   const caption = nodes.find((node) => node.className === "return-path-caption");
+  const directLabels = nodes.filter(
+    (node) => node.className === "return-path-direct-labels",
+  );
 
+  assert.equal(frequency.getAttribute("aria-valuetext"), "100 MHz");
+  assert.equal(output.textContent, "100 MHz");
+  frequency.value = "6";
+  frequency.dispatchEvent({ type: "input", target: frequency, currentTarget: frequency });
+  assert.equal(frequency.getAttribute("aria-valuetext"), "1 MHz");
+  assert.equal(output.textContent, "1 MHz");
   frequency.value = "10";
   frequency.dispatchEvent({ type: "input", target: frequency, currentTarget: frequency });
+  assert.equal(frequency.getAttribute("aria-valuetext"), "10 GHz");
+  assert.equal(output.textContent, "10 GHz");
   showE.checked = false;
   showE.dispatchEvent({ type: "change", target: showE, currentTarget: showE });
+  showCurrent.checked = false;
+  showCurrent.dispatchEvent({
+    type: "change",
+    target: showCurrent,
+    currentTarget: showCurrent,
+  });
   reset.dispatchEvent({ type: "click", target: reset, currentTarget: reset });
 
   assert.match(caption.textContent, /10 GHz/);
   assert.equal(updates.at(-1).model.layers.e, false);
+  assert.equal(updates.at(-1).model.layers.current, false);
+  assert.equal(directLabels.length, 2);
+  assert.ok(directLabels.every((node) => node.hidden));
+  assert.ok(directLabels.every((node) => node.getAttribute("aria-hidden") === "true"));
   assert.deepEqual(
     [...new Set(updates.slice(-2).map(({ topology }) => topology))].sort(),
     ["continuous", "split"],
   );
   assert.equal(resets.length, 2);
   lab.dispose();
+});
+
+test("return path lab remount resets UI state and stale cleanup cannot dispose the new mount", async () => {
+  const { createReturnPathLab } = await import("../app/labs/three-d/return-path-lab.js");
+  const documentRef = createFakeDocument();
+  const container = new FakeNode("div", documentRef);
+  let shellDisposals = 0;
+  const lab = createReturnPathLab({
+    createShell: async () => ({
+      kind: "fallback",
+      controls: {},
+      dispose() {
+        shellDisposals += 1;
+      },
+    }),
+  });
+
+  const firstCleanup = await lab.mount(container);
+  let nodes = walk(container);
+  const firstFrequency = nodes.find(
+    (node) => node.getAttribute("data-control-id") === "frequency",
+  );
+  const firstCurrent = nodes.find(
+    (node) => node.getAttribute("data-control-id") === "show-current",
+  );
+  firstFrequency.value = "10";
+  firstFrequency.dispatchEvent({
+    type: "input",
+    target: firstFrequency,
+    currentTarget: firstFrequency,
+  });
+  firstCurrent.checked = false;
+  firstCurrent.dispatchEvent({
+    type: "change",
+    target: firstCurrent,
+    currentTarget: firstCurrent,
+  });
+
+  const secondCleanup = await lab.mount(container);
+  nodes = walk(container);
+  const secondFrequency = nodes.find(
+    (node) => node.getAttribute("data-control-id") === "frequency",
+  );
+  const secondOutput = nodes.find((node) => node.tagName === "OUTPUT");
+  const secondCaption = nodes.find(
+    (node) => node.className === "return-path-caption",
+  );
+  const secondDirectLabels = nodes.filter(
+    (node) => node.className === "return-path-direct-labels",
+  );
+
+  assert.equal(secondFrequency.value, "8");
+  assert.equal(secondFrequency.getAttribute("aria-valuetext"), "100 MHz");
+  assert.equal(secondOutput.textContent, "100 MHz");
+  assert.match(secondCaption.textContent, /100 MHz/);
+  assert.ok(secondDirectLabels.every((node) => !node.hidden));
+
+  const childBeforeStaleCleanup = container.children[0];
+  firstCleanup();
+  assert.strictEqual(container.children[0], childBeforeStaleCleanup);
+  assert.equal(container.children.length, 1);
+
+  secondCleanup();
+  assert.equal(container.children.length, 0);
+  assert.equal(shellDisposals, 4);
 });
 
 test("return path comparison synchronizes rotate, zoom, and reset view state", async () => {
@@ -1897,4 +1987,62 @@ test("return path controls provide touch targets, focus states, and mobile stack
     printCss,
     /\.return-path-controls[\s\S]*?\{[^}]*display:\s*none\s*!important;/,
   );
+});
+
+test("vendored Three return-path scene updates groups and restores the original scene on dispose", async () => {
+  const THREE = await import("../vendor/three.module.min.js");
+  const {
+    buildReturnPathScene,
+    createReturnPathModel,
+  } = await import("../app/labs/three-d/return-path-lab.js");
+  const scene = new THREE.Scene();
+  const sentinel = new THREE.Group();
+  sentinel.name = "pre-existing-scene-content";
+  scene.add(sentinel);
+  const shell = {
+    kind: "three-d",
+    scene,
+    renderOnce() {},
+  };
+  const initialModel = createReturnPathModel({
+    frequencyHz: 1e6,
+    showE: true,
+    showH: true,
+    showCurrent: true,
+  });
+  const controller = await buildReturnPathScene(shell, initialModel.continuous, {
+    loadThree: async () => THREE,
+  });
+  const root = scene.getObjectByName("return-path-learning-model");
+  const electric = scene.getObjectByName("return-path-e-field");
+  const magnetic = scene.getObjectByName("return-path-h-field");
+  const current = scene.getObjectByName("return-path-current");
+  const firstCurrentChildren = [...current.children];
+
+  assert.ok(root);
+  assert.equal(electric.visible, true);
+  assert.equal(magnetic.visible, true);
+  assert.equal(current.visible, true);
+  assert.ok(firstCurrentChildren.length > 1);
+
+  controller.update(createReturnPathModel({
+    frequencyHz: 1e10,
+    showE: false,
+    showH: false,
+    showCurrent: false,
+  }).continuous);
+  assert.equal(electric.visible, false);
+  assert.equal(magnetic.visible, false);
+  assert.equal(current.visible, false);
+  assert.ok(firstCurrentChildren.every((child) => child.parent === null));
+  assert.ok(current.children.length > 1);
+
+  controller.dispose();
+  assert.deepEqual(scene.children, [sentinel]);
+  assert.equal(scene.background, null);
+  assert.equal(electric.children.length, 0);
+  assert.equal(magnetic.children.length, 0);
+  assert.equal(current.children.length, 0);
+  controller.update(initialModel.continuous);
+  assert.equal(current.children.length, 0, "disposed controller must ignore late updates");
 });

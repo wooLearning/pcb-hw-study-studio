@@ -319,6 +319,7 @@ function createFrequencyControl(documentRef, inputId) {
   input.setAttribute("max", String(definition.max));
   input.setAttribute("step", String(definition.step));
   input.value = String(definition.value);
+  input.setAttribute("aria-valuetext", formatFrequency(DEFAULT_STATE.frequencyHz));
   label.append(row, input);
   return { label, input, output };
 }
@@ -350,7 +351,7 @@ function createViewportCard(documentRef, topology) {
       : "분할 기준면 위 마이크로스트립 3D 보기",
   );
   const directLabels = createElement(documentRef, "div", "return-path-direct-labels");
-  directLabels.setAttribute("aria-hidden", "true");
+  directLabels.setAttribute("aria-hidden", "false");
   directLabels.append(
     createElement(documentRef, "span", "is-signal", "신호 전류 →"),
     createElement(
@@ -361,7 +362,7 @@ function createViewportCard(documentRef, topology) {
     ),
   );
   card.append(header, sceneHost, directLabels);
-  return { card, sceneHost };
+  return { card, sceneHost, directLabels };
 }
 
 function addLine(THREE, parent, points, color, { dashed = false, opacity = 1 } = {}) {
@@ -523,21 +524,28 @@ export async function buildReturnPathScene(
   const electric = new THREE.Group();
   const magnetic = new THREE.Group();
   const current = new THREE.Group();
+  root.name = "return-path-learning-model";
+  electric.name = "return-path-e-field";
+  magnetic.name = "return-path-h-field";
+  current.name = "return-path-current";
   root.add(electric, magnetic, current);
-  shell.scene.background = new THREE.Color(COLORS.background);
-  shell.scene.add(
-    new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 2.15),
-    new THREE.DirectionalLight(0xffffff, 2.8),
-    root,
-  );
-  shell.scene.children.at(-2)?.position?.set?.(16, 28, 18);
+  const previousBackground = shell.scene.background;
+  const learningBackground = new THREE.Color(COLORS.background);
+  shell.scene.background = learningBackground;
+  const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 2.15);
+  const directionalLight = new THREE.DirectionalLight(0xffffff, 2.8);
+  directionalLight.position.set(16, 28, 18);
+  const addedObjects = [hemisphereLight, directionalLight, root];
+  shell.scene.add(...addedObjects);
 
   addStackMeshes(THREE, root, model);
   addFieldLines(THREE, electric, model.eField, COLORS.e);
   addFieldLines(THREE, magnetic, model.hField, COLORS.h, true);
   addSignalCurrent(THREE, current);
 
+  let active = true;
   const update = (nextModel) => {
+    if (!active) return;
     electric.visible = nextModel.layers.e;
     magnetic.visible = nextModel.layers.h;
     current.visible = nextModel.layers.current;
@@ -551,8 +559,16 @@ export async function buildReturnPathScene(
   return {
     update,
     dispose() {
-      root.removeFromParent();
+      if (!active) return;
+      active = false;
+      for (const object of addedObjects) object.removeFromParent();
       disposeObject(root);
+      electric.clear();
+      magnetic.clear();
+      current.clear();
+      if (shell.scene.background === learningBackground) {
+        shell.scene.background = previousBackground;
+      }
       shell.renderOnce();
     },
   };
@@ -655,6 +671,7 @@ function createLabDom(container, sequence) {
       continuous: continuous.sceneHost,
       split: split.sceneHost,
     },
+    currentLabels: [continuous.directLabels, split.directLabels],
   };
 }
 
@@ -713,6 +730,7 @@ export function createReturnPathLab(dependencies = {}) {
     },
     async mount(container) {
       cleanupMounted();
+      state = { ...DEFAULT_STATE };
       disposed = false;
       const mountEpoch = epoch;
       const dom = createLabDom(container, ++labSequence);
@@ -739,8 +757,14 @@ export function createReturnPathLab(dependencies = {}) {
       };
       const update = () => {
         const model = createReturnPathModel(state);
-        dom.controls.frequencyOutput.textContent = formatFrequency(state.frequencyHz);
+        const frequencyText = formatFrequency(state.frequencyHz);
+        dom.controls.frequencyOutput.textContent = frequencyText;
+        dom.controls.frequency.setAttribute("aria-valuetext", frequencyText);
         dom.caption.textContent = model.caption;
+        for (const label of dom.currentLabels) {
+          label.hidden = !state.showCurrent;
+          label.setAttribute("aria-hidden", String(!state.showCurrent));
+        }
         for (const controller of controllers()) {
           const topology = controller.topology;
           controller.update?.(model[topology]);
@@ -850,7 +874,9 @@ export function createReturnPathLab(dependencies = {}) {
         mountViewport("continuous", dom.views.continuous),
         mountViewport("split", dom.views.split),
       ]);
-      return () => api.dispose();
+      return () => {
+        if (!disposed && epoch === mountEpoch) cleanupMounted();
+      };
     },
     dispose() {
       cleanupMounted();
