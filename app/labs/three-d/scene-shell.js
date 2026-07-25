@@ -24,7 +24,13 @@ function noop() {}
 
 function createFallbackShell(container, fallback) {
   const result = renderStaticFallback(container, { ...DEFAULT_FALLBACK, ...fallback });
-  const controls = Object.freeze({ rotateBy: noop, zoomBy: noop, resetView: noop });
+  const controls = Object.freeze({
+    rotateBy: noop,
+    zoomBy: noop,
+    resetView: noop,
+    getViewState: () => null,
+    setViewState: noop,
+  });
 
   return {
     kind: "fallback",
@@ -359,6 +365,7 @@ function initializeSceneShell({
       Math.min(Math.PI - 0.12, orbit.polar + (Number(polarDelta) || 0)),
     );
     renderOnce();
+    options.onViewChange?.(getViewState());
   };
 
   const zoomBy = (amount = 0) => {
@@ -368,14 +375,46 @@ function initializeSceneShell({
       Math.min(initialDistance * 4.5, orbit.distance * scale),
     );
     renderOnce();
+    options.onViewChange?.(getViewState());
   };
 
   const resetView = () => {
     Object.assign(orbit, initialOrbit);
     renderOnce();
+    options.onViewChange?.(getViewState());
   };
 
-  const controls = Object.freeze({ rotateBy, zoomBy, resetView });
+  function getViewState() {
+    return Object.freeze({
+      azimuth: orbit.azimuth,
+      polar: orbit.polar,
+      distance: orbit.distance,
+    });
+  }
+
+  const setViewState = (next, { notify = false } = {}) => {
+    if (!next || typeof next !== "object") return;
+    const azimuth = Number(next.azimuth);
+    const polar = Number(next.polar);
+    const distance = Number(next.distance);
+    if (![azimuth, polar, distance].every(Number.isFinite)) return;
+    orbit.azimuth = azimuth;
+    orbit.polar = Math.max(0.12, Math.min(Math.PI - 0.12, polar));
+    orbit.distance = Math.max(
+      initialDistance * 0.24,
+      Math.min(initialDistance * 4.5, distance),
+    );
+    renderOnce();
+    if (notify) options.onViewChange?.(getViewState());
+  };
+
+  const controls = Object.freeze({
+    rotateBy,
+    zoomBy,
+    resetView,
+    getViewState,
+    setViewState,
+  });
 
   listen(rotateLeft, "click", () => rotateBy(-0.18));
   listen(rotateRight, "click", () => rotateBy(0.18));

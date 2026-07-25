@@ -136,6 +136,70 @@ function bendElectricFieldToSplitCopper(field, stack) {
   };
 }
 
+function createPartialSlotGeometry(stack) {
+  const halfLengthM = stack.dimensions.lengthM / 2;
+  const halfWidthM = stack.dimensions.widthM / 2;
+  const gapWidthM = stack.splitPlane.gap.widthM;
+  const gapHalfM = gapWidthM / 2;
+  const startZM = -halfWidthM;
+  const endZM = halfWidthM * 0.6;
+  const copperThicknessM = stack.dimensions.copperThicknessM;
+  const sideLengthM = halfLengthM - gapHalfM;
+  const sideCenterXM = gapHalfM + sideLengthM / 2;
+  const bridgeDepthM = halfWidthM - endZM;
+
+  return {
+    topology: "partial-slot",
+    extents: { halfLengthM, halfWidthM },
+    slot: { gapHalfM, startZM, endZM },
+    primitives: [
+      {
+        id: "slot-plane-left",
+        role: "reference-plane-left",
+        geometry: {
+          kind: "box",
+          centerM: { x: -sideCenterXM, y: 0, z: 0 },
+          sizeM: {
+            x: sideLengthM,
+            y: copperThicknessM,
+            z: stack.dimensions.widthM,
+          },
+        },
+      },
+      {
+        id: "slot-plane-right",
+        role: "reference-plane-right",
+        geometry: {
+          kind: "box",
+          centerM: { x: sideCenterXM, y: 0, z: 0 },
+          sizeM: {
+            x: sideLengthM,
+            y: copperThicknessM,
+            z: stack.dimensions.widthM,
+          },
+        },
+      },
+      {
+        id: "slot-end-bridge",
+        role: "slot-end-bridge",
+        geometry: {
+          kind: "box",
+          centerM: {
+            x: 0,
+            y: 0,
+            z: endZM + bridgeDepthM / 2,
+          },
+          sizeM: {
+            x: gapWidthM,
+            y: copperThicknessM,
+            z: bridgeDepthM,
+          },
+        },
+      },
+    ],
+  };
+}
+
 export function createReturnPathModel(state = DEFAULT_STATE) {
   const normalized = normalizedState(state);
   const continuousStack = createPcbStack({ splitPlane: false });
@@ -155,9 +219,12 @@ export function createReturnPathModel(state = DEFAULT_STATE) {
     }),
     splitStack,
   );
-  const boardHalfLengthM = splitStack.dimensions.lengthM / 2;
-  const detourOffsetM = splitStack.dimensions.widthM * 0.4;
-  const gapHalfM = splitStack.splitPlane.gap.widthM / 2;
+  const referenceGeometry = createPartialSlotGeometry(splitStack);
+  const boardHalfLengthM = referenceGeometry.extents.halfLengthM;
+  const detourOffsetM = (
+    referenceGeometry.slot.endZM + referenceGeometry.extents.halfWidthM
+  ) / 2;
+  const gapHalfM = referenceGeometry.slot.gapHalfM;
   const returnDetourM = [
     { x: boardHalfLengthM * 0.8, y: 0.00012, z: 0 },
     { x: gapHalfM * 2.5, y: 0.00012, z: 0 },
@@ -205,11 +272,12 @@ export function createReturnPathModel(state = DEFAULT_STATE) {
         dimensions: splitDimensions,
       }),
       returnProfile: profile,
+      referenceGeometry,
       returnDetourM,
       returnDirection: "-x",
       loopAreaFactor: 3.4,
     },
-    caption: `${formatFrequency(normalized.frequencyHz)}에서 연속 기준면의 귀환 전류는 주파수가 높아질수록 신호 바로 아래에 집중됩니다. 분할 기준면에서는 슬롯을 건널 수 없어 귀환이 우회하고 루프 면적이 증가합니다.`,
+    caption: `${formatFrequency(normalized.frequencyHz)}에서 연속 기준면의 귀환 전류는 주파수가 높아질수록 신호 바로 아래에 집중됩니다. 분할 기준면에서는 슬롯 끝을 우회하므로 루프 면적이 증가합니다.`,
   };
 }
 
@@ -313,7 +381,8 @@ function addLine(THREE, parent, points, color, { dashed = false, opacity = 1 } =
   return line;
 }
 
-function addStackMeshes(THREE, parent, stack) {
+function addStackMeshes(THREE, parent, model) {
+  const { stack } = model;
   const scale = 1000;
   const materialFor = (primitive) => {
     const transparent = primitive.role?.includes("dielectric");
@@ -342,7 +411,9 @@ function addStackMeshes(THREE, parent, stack) {
   addBox(stack.trace);
   addBox(stack.dielectric);
   if (stack.referencePlane.enabled) addBox(stack.referencePlane);
-  for (const primitive of stack.splitPlane?.children ?? []) addBox(primitive);
+  for (const primitive of model.referenceGeometry?.primitives ?? stack.splitPlane?.children ?? []) {
+    addBox(primitive);
+  }
 }
 
 function addFieldLines(THREE, parent, fieldModel, color, dashed = false) {
@@ -389,9 +460,12 @@ function addReturnCurrent(THREE, parent, model) {
     const points = model.returnDetourM.map(
       ({ x, y, z }) => new THREE.Vector3(x * 1000, y * 1000, z * 1000),
     );
-    const curve = new THREE.CatmullRomCurve3(points);
+    const curve = new THREE.CurvePath();
+    for (let index = 1; index < points.length; index += 1) {
+      curve.add(new THREE.LineCurve3(points[index - 1], points[index]));
+    }
     const tube = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 64, 0.34, 8, false),
+      new THREE.TubeGeometry(curve, 64, 0.18, 8, false),
       new THREE.MeshBasicMaterial({ color: COLORS.returnCurrent }),
     );
     parent.add(tube);
@@ -458,7 +532,7 @@ export async function buildReturnPathScene(
   );
   shell.scene.children.at(-2)?.position?.set?.(16, 28, 18);
 
-  addStackMeshes(THREE, root, model.stack);
+  addStackMeshes(THREE, root, model);
   addFieldLines(THREE, electric, model.eField, COLORS.e);
   addFieldLines(THREE, magnetic, model.hField, COLORS.h, true);
   addSignalCurrent(THREE, current);
@@ -650,6 +724,19 @@ export function createReturnPathLab(dependencies = {}) {
       const shells = () => sceneRecords
         .map(({ shell }) => shell)
         .filter(Boolean);
+      let synchronizingView = false;
+      const synchronizeView = (sourceTopology, viewState) => {
+        if (synchronizingView || disposed || epoch !== mountEpoch || !viewState) return;
+        synchronizingView = true;
+        try {
+          for (const record of sceneRecords) {
+            if (record.topology === sourceTopology) continue;
+            record.shell?.controls?.setViewState?.(viewState);
+          }
+        } finally {
+          synchronizingView = false;
+        }
+      };
       const update = () => {
         const model = createReturnPathModel(state);
         dom.controls.frequencyOutput.textContent = formatFrequency(state.frequencyHz);
@@ -705,6 +792,9 @@ export function createReturnPathLab(dependencies = {}) {
               near: 0.1,
               far: 400,
             },
+            onViewChange(viewState) {
+              synchronizeView(topology, viewState);
+            },
           });
           if (disposed || epoch !== mountEpoch) {
             shell.dispose?.();
@@ -712,6 +802,13 @@ export function createReturnPathLab(dependencies = {}) {
           }
           const record = { topology, shell, controller: null, fallback: null };
           sceneRecords.push(record);
+          const peer = sceneRecords.find((entry) => (
+            entry !== record
+            && entry.shell?.controls?.getViewState
+            && entry.shell.controls.getViewState()
+          ));
+          const peerViewState = peer?.shell.controls.getViewState();
+          if (peerViewState) shell.controls?.setViewState?.(peerViewState);
           if (shell.kind !== "three-d") return;
           try {
             const fullModel = createReturnPathModel(state);

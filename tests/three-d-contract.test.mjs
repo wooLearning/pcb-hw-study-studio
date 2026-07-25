@@ -698,6 +698,36 @@ test("scene lifecycle stays isolated across multiple instances", async () => {
   assert.equal(harness.pendingFrames.size, 0);
 });
 
+test("scene controls expose deterministic view state without callback feedback", async () => {
+  const { createSceneShell } = await import("../app/labs/three-d/scene-shell.js");
+  const harness = createLifecycleHarness();
+  const changes = [];
+  const shell = await createSceneShell(harness.container, {
+    loadThree: async () => harness.three,
+    environment: harness.environment,
+    onViewChange(viewState) {
+      changes.push(viewState);
+    },
+  });
+  const initial = shell.controls.getViewState();
+
+  shell.controls.rotateBy(0.22, -0.08);
+  shell.controls.zoomBy(-0.18);
+  const changed = shell.controls.getViewState();
+  assert.notDeepEqual(changed, initial);
+  assert.equal(changes.length, 2);
+  assert.deepEqual(changes.at(-1), changed);
+
+  shell.controls.setViewState(initial);
+  assert.deepEqual(shell.controls.getViewState(), initial);
+  assert.equal(changes.length, 2, "peer synchronization must not emit feedback");
+
+  shell.controls.setViewState(changed, { notify: true });
+  assert.equal(changes.length, 3);
+  assert.deepEqual(changes.at(-1), changed);
+  shell.dispose();
+});
+
 test("dispose releases scene resources and every lifecycle subscription", async () => {
   const { createSceneShell } = await import("../app/labs/three-d/scene-shell.js");
   const documentRef = createFakeDocument({ webGL: true });
@@ -1566,6 +1596,39 @@ test("split-plane field endpoints and return path terminate on copper instead of
   assert.equal(model.split.returnDirection, "-x");
 });
 
+test("split return path stays on copper and crosses only beyond the finite slot end", async () => {
+  const { createReturnPathModel } = await import("../app/labs/three-d/return-path-lab.js");
+  const model = createReturnPathModel({ frequencyHz: 1e9 });
+  const geometry = model.split.referenceGeometry;
+  const { gapHalfM, startZM, endZM } = geometry.slot;
+  const { halfLengthM, halfWidthM } = geometry.extents;
+
+  assert.equal(geometry.topology, "partial-slot");
+  assert.ok(geometry.primitives.some(({ role }) => role === "slot-end-bridge"));
+  for (const point of model.split.returnDetourM) {
+    assert.ok(Math.abs(point.x) <= halfLengthM);
+    assert.ok(Math.abs(point.z) <= halfWidthM);
+  }
+  for (let index = 1; index < model.split.returnDetourM.length; index += 1) {
+    const from = model.split.returnDetourM[index - 1];
+    const to = model.split.returnDetourM[index];
+    for (let sample = 0; sample <= 100; sample += 1) {
+      const progress = sample / 100;
+      const x = from.x + (to.x - from.x) * progress;
+      const z = from.z + (to.z - from.z) * progress;
+      const insideOpenSlot = Math.abs(x) < gapHalfM && z >= startZM && z <= endZM;
+      assert.equal(insideOpenSlot, false, `return path crossed open slot at ${x}, ${z}`);
+    }
+  }
+  assert.match(model.caption, /슬롯.*끝.*우회.*루프 면적/);
+  const source = await readFile(
+    new URL("../app/labs/three-d/return-path-lab.js", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /LineCurve3/);
+  assert.doesNotMatch(source, /CatmullRomCurve3/);
+});
+
 test("return path lab source isolates viewport failures and guards async disposal races", async () => {
   const source = await readFile(
     new URL("../app/labs/three-d/return-path-lab.js", import.meta.url),
@@ -1647,6 +1710,69 @@ test("return path lab control state updates both view models, caption, and reset
     ["continuous", "split"],
   );
   assert.equal(resets.length, 2);
+  lab.dispose();
+});
+
+test("return path comparison synchronizes rotate, zoom, and reset view state", async () => {
+  const { createReturnPathLab } = await import("../app/labs/three-d/return-path-lab.js");
+  const documentRef = createFakeDocument();
+  const container = new FakeNode("div", documentRef);
+  const shells = [];
+  const initial = { azimuth: 0.4, polar: 1.1, distance: 12 };
+  const createShell = async (_host, options) => {
+    let viewState = { ...initial };
+    const shell = {
+      kind: "three-d",
+      controls: {
+        rotateBy(azimuthDelta, polarDelta = 0) {
+          viewState = {
+            ...viewState,
+            azimuth: viewState.azimuth + azimuthDelta,
+            polar: viewState.polar + polarDelta,
+          };
+          options.onViewChange?.({ ...viewState });
+        },
+        zoomBy(amount) {
+          viewState = {
+            ...viewState,
+            distance: viewState.distance * Math.exp(amount),
+          };
+          options.onViewChange?.({ ...viewState });
+        },
+        resetView() {
+          viewState = { ...initial };
+          options.onViewChange?.({ ...viewState });
+        },
+        getViewState() {
+          return { ...viewState };
+        },
+        setViewState(next, { notify = false } = {}) {
+          viewState = { ...next };
+          if (notify) options.onViewChange?.({ ...viewState });
+        },
+      },
+      renderOnce() {},
+      dispose() {},
+    };
+    shells.push(shell);
+    return shell;
+  };
+  const lab = createReturnPathLab({
+    createShell,
+    buildScene: async () => ({ update() {}, dispose() {} }),
+  });
+
+  await lab.mount(container);
+  shells[0].controls.rotateBy(0.3, -0.12);
+  shells[0].controls.zoomBy(-0.25);
+  assert.deepEqual(
+    shells[1].controls.getViewState(),
+    shells[0].controls.getViewState(),
+  );
+
+  shells[1].controls.resetView();
+  assert.deepEqual(shells[0].controls.getViewState(), initial);
+  assert.deepEqual(shells[1].controls.getViewState(), initial);
   lab.dispose();
 });
 
