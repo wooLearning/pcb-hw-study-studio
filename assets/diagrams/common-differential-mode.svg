@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 620" role="img" aria-labelledby="title desc">
+  <title id="title">차동모드와 공통모드 전류</title>
+  <desc id="desc">두 선에 반대 방향으로 흐르는 차동 전류와 같은 방향으로 흐르며 섀시와 기생 커패시턴스로 돌아오는 공통모드 전류 비교</desc>
+  <defs>
+    <marker id="b" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#325fb2"/></marker>
+    <marker id="v" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#7256a6"/></marker>
+    <style>
+      .h{font:700 23px 'Noto Sans KR','Segoe UI',sans-serif;fill:#102426}
+      .p{font:500 16px 'Noto Sans KR','Segoe UI',sans-serif;fill:#5f7476}
+      .mono{font:700 15px Consolas,monospace;fill:#102426}
+    </style>
+  </defs>
+  <rect width="1100" height="620" rx="28" fill="#fff"/>
+  <g transform="translate(45 45)">
+    <rect width="480" height="520" rx="22" fill="#f7f9fd" stroke="#d4ddef"/>
+    <text x="30" y="52" class="h">DIFFERENTIAL MODE</text>
+    <text x="30" y="82" class="p">같은 크기 · 반대 방향</text>
+    <rect x="55" y="155" width="95" height="180" rx="14" fill="#eef3fb" stroke="#325fb2"/><text x="102" y="250" text-anchor="middle" class="h">TX</text>
+    <rect x="330" y="155" width="95" height="180" rx="14" fill="#eef3fb" stroke="#325fb2"/><text x="378" y="250" text-anchor="middle" class="h">RX</text>
+    <path d="M150 200H330" stroke="#325fb2" stroke-width="8" marker-end="url(#b)"/>
+    <path d="M330 290H150" stroke="#325fb2" stroke-width="8" marker-end="url(#b)"/>
+    <text x="240" y="182" text-anchor="middle" class="mono">+IDM →</text>
+    <text x="240" y="325" text-anchor="middle" class="mono">← −IDM</text>
+    <path d="M170 190C220 140 280 140 330 190M330 300C280 350 220 350 170 300" fill="none" stroke="#70a7e8" stroke-width="3" stroke-dasharray="6 5"/>
+    <text x="240" y="410" text-anchor="middle" class="h" fill="#325fb2">장 상쇄가 큼</text>
+    <text x="240" y="442" text-anchor="middle" class="p">가까운 두 도체 안에 에너지 집중</text>
+    <text x="240" y="482" text-anchor="middle" class="mono">I1 + I2 ≈ 0</text>
+  </g>
+  <g transform="translate(575 45)">
+    <rect width="480" height="520" rx="22" fill="#faf7fc" stroke="#dfd5ec"/>
+    <text x="30" y="52" class="h">COMMON MODE</text>
+    <text x="30" y="82" class="p">같은 방향 · 먼 리턴</text>
+    <rect x="55" y="155" width="95" height="180" rx="14" fill="#f3eef8" stroke="#7256a6"/><text x="102" y="250" text-anchor="middle" class="h">TX</text>
+    <rect x="330" y="155" width="95" height="180" rx="14" fill="#f3eef8" stroke="#7256a6"/><text x="378" y="250" text-anchor="middle" class="h">RX</text>
+    <path d="M150 200H330" stroke="#7256a6" stroke-width="8" marker-end="url(#v)"/>
+    <path d="M150 290H330" stroke="#7256a6" stroke-width="8" marker-end="url(#v)"/>
+    <text x="240" y="182" text-anchor="middle" class="mono">+ICM →</text>
+    <text x="240" y="325" text-anchor="middle" class="mono">+ICM →</text>
+    <path d="M330 350C420 390 440 470 240 482C40 470 60 390 150 350" fill="none" stroke="#a3423f" stroke-width="5" stroke-dasharray="8 6" marker-end="url(#v)"/>
+    <text x="240" y="410" text-anchor="middle" class="h" fill="#a3423f">큰 공통모드 루프</text>
+    <text x="240" y="442" text-anchor="middle" class="p">케이블–섀시–기생 C로 리턴</text>
+    <text x="240" y="502" text-anchor="middle" class="mono">I1 + I2 = 2ICM</text>
+  </g>
+</svg>

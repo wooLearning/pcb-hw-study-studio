@@ -1,4 +1,8 @@
 import { foundationParts } from "../content/foundations.js";
+import { electromagneticsPcbParts } from "../content/electromagnetics-pcb.js";
+import { integrityEmcParts } from "../content/integrity-emc.js";
+import { measurementDebugParts } from "../content/measurement-debug.js";
+import { referenceParts } from "../content/references.js";
 import {
   createSearchIndex,
   flattenChapters,
@@ -8,8 +12,15 @@ import {
 import { createProgressStore, readStoredTheme, storeTheme } from "./progress.js";
 import { renderChapter, renderNavigation, renderPageToc } from "./render.js";
 import { searchChapters } from "./search.js";
+import { calculateBlock } from "./calculators.js";
 
-const parts = validateParts([...foundationParts]);
+const parts = validateParts([
+  ...foundationParts,
+  ...electromagneticsPcbParts,
+  ...integrityEmcParts,
+  ...measurementDebugParts,
+  ...referenceParts,
+]);
 const chapters = flattenChapters(parts);
 const chapterById = new Map(chapters.map((chapter) => [chapter.id, chapter]));
 const searchIndex = createSearchIndex(chapters);
@@ -137,6 +148,26 @@ elements.view.addEventListener("click", (event) => {
   button.setAttribute("aria-pressed", String(isRead));
   button.innerHTML = `<span aria-hidden="true">${isRead ? "✓" : "○"}</span>${isRead ? "학습 완료됨" : "학습 완료로 표시"}`;
   updateProgress();
+});
+
+elements.view.addEventListener("submit", (event) => {
+  const form = event.target.closest(".calculator-form");
+  if (!form) return;
+  event.preventDefault();
+  const card = form.closest("[data-calculator]");
+  const output = card.querySelector(".calculator-result");
+  const values = Object.fromEntries(
+    [...new FormData(form).entries()].map(([name, value]) => [name, Number(value)]),
+  );
+
+  try {
+    const result = calculateBlock(card.dataset.calculator, values);
+    output.dataset.state = "success";
+    output.innerHTML = `<strong>${result.value}</strong><span>${result.note}</span>`;
+  } catch (error) {
+    output.dataset.state = "error";
+    output.innerHTML = `<strong>입력값을 확인하세요.</strong><span>${error.message}</span>`;
+  }
 });
 
 elements.pageToc.addEventListener("click", (event) => {

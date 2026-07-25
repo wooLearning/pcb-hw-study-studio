@@ -46,3 +46,43 @@ test("Korean section titles remain meaningful in generated ids", () => {
 
   assert.equal(section.id, "전류가-돌아오는-길-1");
 });
+
+test("source blocks render safe external links", () => {
+  const sourceChapter = {
+    ...chapter,
+    blocks: [
+      {
+        type: "sources",
+        title: "공식 자료",
+        items: [{ label: "Example", url: "https://example.com/reference", note: "설명" }],
+      },
+    ],
+  };
+
+  const html = renderChapter(sourceChapter, { previous: null, next: null, isRead: false });
+  assert.match(html, /rel="noreferrer noopener"/);
+  assert.match(html, /https:\/\/example\.com\/reference/);
+});
+
+test("calculator blocks render labeled numeric inputs and a live result region", () => {
+  const calculatorChapter = {
+    ...chapter,
+    blocks: [
+      {
+        type: "calculator",
+        calculator: "rc-cutoff",
+        title: "RC 차단주파수 계산기",
+        description: "이상적인 1차 RC를 계산합니다.",
+        fields: [
+          { name: "resistance", label: "저항", unit: "kΩ", value: 1 },
+          { name: "capacitance", label: "커패시턴스", unit: "nF", value: 100 },
+        ],
+      },
+    ],
+  };
+
+  const html = renderChapter(calculatorChapter, { previous: null, next: null, isRead: false });
+  assert.match(html, /data-calculator="rc-cutoff"/);
+  assert.match(html, /name="resistance"/);
+  assert.match(html, /aria-live="polite"/);
+});

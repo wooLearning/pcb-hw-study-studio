@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 620" role="img" aria-labelledby="title desc">
+  <title id="title">샘플링 에일리어싱</title>
+  <desc id="desc">빠른 실제 사인파의 드문 샘플점을 연결하면 더 느린 가짜 사인파처럼 보이는 시간축 그림</desc>
+  <defs>
+    <style>
+      .h{font:700 22px 'Noto Sans KR','Segoe UI',sans-serif;fill:#102426}
+      .p{font:500 16px 'Noto Sans KR','Segoe UI',sans-serif;fill:#5f7476}
+      .mono{font:700 14px Consolas,monospace;fill:#102426}
+    </style>
+  </defs>
+  <rect width="1100" height="620" rx="28" fill="#fff"/>
+  <text x="55" y="55" class="h">Aliasing · 빠른 신호가 느린 가짜 파형으로 보일 때</text>
+  <text x="55" y="83" class="p">실제 신호 사이를 보지 못한 샘플점만으로는 다른 주파수를 구분할 수 없습니다.</text>
+  <g transform="translate(80 125)">
+    <rect width="940" height="380" rx="18" fill="#f8fbfa" stroke="#d5e2e0"/>
+    <g stroke="#dce7e6">
+      <path d="M0 95H940M0 190H940M0 285H940"/>
+      <path d="M94 0V380M188 0V380M282 0V380M376 0V380M470 0V380M564 0V380M658 0V380M752 0V380M846 0V380"/>
+    </g>
+    <path d="M0 190H940" stroke="#7e9293" stroke-width="2"/>
+    <path d="M0 190C18 50 52 50 70 190S122 330 140 190S192 50 210 190S262 330 280 190S332 50 350 190S402 330 420 190S472 50 490 190S542 330 560 190S612 50 630 190S682 330 700 190S752 50 770 190S822 330 840 190S892 50 910 190" fill="none" stroke="#0b7177" stroke-width="4" opacity=".62"/>
+    <path d="M35 265C125 318 215 315 305 247S485 87 575 92S755 185 845 268S915 310 940 306" fill="none" stroke="#a3423f" stroke-width="7" stroke-dasharray="12 8"/>
+    <g fill="#325fb2" stroke="#fff" stroke-width="3">
+      <circle cx="35" cy="265" r="9"/><circle cx="125" cy="310" r="9"/><circle cx="215" cy="305" r="9"/>
+      <circle cx="305" cy="247" r="9"/><circle cx="395" cy="155" r="9"/><circle cx="485" cy="87" r="9"/>
+      <circle cx="575" cy="92" r="9"/><circle cx="665" cy="150" r="9"/><circle cx="755" cy="225" r="9"/>
+      <circle cx="845" cy="268" r="9"/><circle cx="925" cy="304" r="9"/>
+    </g>
+    <text x="145" y="42" class="h" fill="#0b7177">실제 고주파 신호</text>
+    <text x="555" y="350" class="h" fill="#a3423f">샘플점이 만든 느린 가짜 파형</text>
+  </g>
+  <g transform="translate(160 550)">
+    <circle cx="8" cy="8" r="8" fill="#325fb2"/><text x="26" y="14" class="p">획득 샘플</text>
+    <path d="M180 8H240" stroke="#0b7177" stroke-width="4"/><text x="250" y="14" class="p">실제 signal</text>
+    <path d="M460 8H520" stroke="#a3423f" stroke-width="6" stroke-dasharray="10 7"/><text x="530" y="14" class="p">alias</text>
+  </g>
+</svg>

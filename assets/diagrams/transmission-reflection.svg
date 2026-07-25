@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 620" role="img" aria-labelledby="title desc">
+  <title id="title">전송선로의 진행파와 반사파</title>
+  <desc id="desc">소스에서 부하로 진행하는 입사파와 임피던스 불연속에서 소스로 되돌아오는 반사파, 반사계수 관계를 나타낸 그림</desc>
+  <defs>
+    <marker id="fwd" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#0b7177"/></marker>
+    <marker id="back" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#a3423f"/></marker>
+    <style>
+      .h{font:700 24px 'Noto Sans KR','Segoe UI',sans-serif;fill:#102426}
+      .p{font:500 17px 'Noto Sans KR','Segoe UI',sans-serif;fill:#5f7476}
+      .mono{font:700 17px Consolas,monospace;fill:#102426}
+    </style>
+  </defs>
+  <rect width="1100" height="620" rx="28" fill="#fff"/>
+  <text x="60" y="58" class="h">진행파가 임피던스 불연속을 만날 때</text>
+  <text x="60" y="88" class="p">부하에서 흡수되지 못한 에너지 일부가 반사파로 되돌아옵니다.</text>
+
+  <rect x="70" y="205" width="150" height="170" rx="18" fill="#e6f4f1" stroke="#0b7177" stroke-width="2"/>
+  <text x="145" y="260" text-anchor="middle" class="h">SOURCE</text>
+  <text x="145" y="300" text-anchor="middle" class="mono">VS</text>
+  <text x="145" y="330" text-anchor="middle" class="mono">ZS</text>
+
+  <rect x="840" y="205" width="190" height="170" rx="18" fill="#fff2d9" stroke="#9a6418" stroke-width="2"/>
+  <text x="935" y="260" text-anchor="middle" class="h">LOAD</text>
+  <text x="935" y="310" text-anchor="middle" class="mono">ZL ≠ Z0</text>
+
+  <rect x="260" y="255" width="540" height="70" rx="35" fill="#f5f8f7" stroke="#b9ceca" stroke-width="3"/>
+  <path d="M300 290H760" stroke="#bb7b36" stroke-width="7" stroke-linecap="round"/>
+  <text x="530" y="350" text-anchor="middle" class="mono">TRANSMISSION LINE · Z0 · delay td</text>
+
+  <path d="M220 180H850" stroke="#0b7177" stroke-width="7" stroke-linecap="round" marker-end="url(#fwd)"/>
+  <text x="535" y="162" text-anchor="middle" class="h" fill="#0b7177">입사파 V⁺ · t = td</text>
+  <path d="M840 410H210" stroke="#a3423f" stroke-width="7" stroke-linecap="round" marker-end="url(#back)"/>
+  <text x="525" y="445" text-anchor="middle" class="h" fill="#a3423f">반사파 V⁻ · t = 2td에 소스 도착</text>
+
+  <g transform="translate(90 500)">
+    <rect width="920" height="80" rx="16" fill="#f7faf9" stroke="#d5e2e0"/>
+    <text x="32" y="34" class="mono">ΓL = (ZL − Z0) / (ZL + Z0)</text>
+    <text x="32" y="60" class="p">정합 Γ=0 · 개방 Γ=+1 · 단락 Γ=−1</text>
+    <text x="580" y="35" class="mono">Vload = V⁺(1 + ΓL)</text>
+    <text x="580" y="60" class="p">소스 반사 ΓS가 다음 왕복을 결정</text>
+  </g>
+</svg>

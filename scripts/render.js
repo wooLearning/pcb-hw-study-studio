@@ -144,6 +144,53 @@ function renderProse(block, sectionId) {
   </section>`;
 }
 
+function renderSources(block, sectionId) {
+  return `<section class="lesson-block" id="${sectionId}">
+    <h2>${escapeHtml(block.title)}</h2>
+    <div class="source-list">
+      ${block.items
+        .map(
+          (item) => `<a class="source-card" href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer noopener">
+            <span class="source-arrow" aria-hidden="true">↗</span>
+            <strong>${escapeHtml(item.label)}</strong>
+            <span>${escapeHtml(item.note)}</span>
+          </a>`,
+        )
+        .join("")}
+    </div>
+  </section>`;
+}
+
+function renderCalculator(block, sectionId) {
+  return `<section class="lesson-block calculator-card" id="${sectionId}" data-calculator="${escapeHtml(block.calculator)}">
+    <div class="calculator-intro">
+      <span class="block-label">TRY IT</span>
+      <h2>${escapeHtml(block.title)}</h2>
+      <p>${escapeHtml(block.description)}</p>
+    </div>
+    <form class="calculator-form">
+      <div class="calculator-fields">
+        ${block.fields
+          .map(
+            (field) => `<label>
+              <span>${escapeHtml(field.label)}</span>
+              <span class="input-with-unit">
+                <input type="number" name="${escapeHtml(field.name)}" value="${escapeHtml(field.value)}" step="${escapeHtml(field.step ?? "any")}" min="${escapeHtml(field.min ?? 0.000001)}" inputmode="decimal">
+                <small>${escapeHtml(field.unit)}</small>
+              </span>
+            </label>`,
+          )
+          .join("")}
+      </div>
+      <button type="submit">계산하기</button>
+    </form>
+    <output class="calculator-result" aria-live="polite">
+      <strong>값을 입력해 직접 확인해보세요.</strong>
+      <span>${escapeHtml(block.initialNote ?? "계산 결과와 적용 조건이 여기에 표시됩니다.")}</span>
+    </output>
+  </section>`;
+}
+
 const blockRenderers = {
   hero: renderHero,
   "concept-grid": renderConceptGrid,
@@ -156,6 +203,8 @@ const blockRenderers = {
   quiz: renderQuiz,
   figure: renderFigure,
   prose: renderProse,
+  sources: renderSources,
+  calculator: renderCalculator,
 };
 
 export function getPageSections(chapter) {

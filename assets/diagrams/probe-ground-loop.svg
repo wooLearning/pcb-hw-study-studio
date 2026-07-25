@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 620" role="img" aria-labelledby="title desc">
+  <title id="title">긴 프로브 접지선과 짧은 ground spring 비교</title>
+  <desc id="desc">긴 접지 클립이 큰 측정 루프와 기생 인덕턴스를 만들고 짧은 스프링 접지가 작은 루프로 실제 파형에 가까운 측정을 만드는 비교</desc>
+  <defs>
+    <marker id="a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#a3423f"/></marker>
+    <style>
+      .h{font:700 22px 'Noto Sans KR','Segoe UI',sans-serif;fill:#102426}
+      .p{font:500 16px 'Noto Sans KR','Segoe UI',sans-serif;fill:#5f7476}
+      .mono{font:700 14px Consolas,monospace;fill:#102426}
+    </style>
+  </defs>
+  <rect width="1100" height="620" rx="28" fill="#fff"/>
+  <g transform="translate(45 45)">
+    <rect width="480" height="520" rx="22" fill="#fff7f5" stroke="#ecd5d2"/>
+    <text x="28" y="52" class="h">긴 GND 클립</text><text x="28" y="82" class="p">큰 루프 · 큰 Lground · pickup</text>
+    <rect x="55" y="350" width="370" height="95" rx="14" fill="#e6f4f1" stroke="#0b7177"/>
+    <text x="240" y="400" text-anchor="middle" class="h">DUT PCB</text>
+    <circle cx="155" cy="350" r="10" fill="#bb7b36"/><circle cx="325" cy="350" r="10" fill="#8e6234"/>
+    <path d="M155 350L190 185" stroke="#102426" stroke-width="12" stroke-linecap="round"/>
+    <path d="M190 185L255 115" stroke="#687d7f" stroke-width="28" stroke-linecap="round"/>
+    <path d="M255 115C390 130 430 245 325 350" fill="none" stroke="#a3423f" stroke-width="8" marker-end="url(#a)"/>
+    <path d="M155 350C65 265 85 165 190 185" fill="none" stroke="#a3423f" stroke-width="3" stroke-dasharray="7 6"/>
+    <text x="330" y="205" class="mono" fill="#a3423f">Lground</text>
+    <text x="240" y="480" text-anchor="middle" class="h" fill="#a3423f">가짜 spike / ringing 가능</text>
+  </g>
+  <g transform="translate(575 45)">
+    <rect width="480" height="520" rx="22" fill="#f5fbf7" stroke="#cfe4d8"/>
+    <text x="28" y="52" class="h">짧은 ground spring</text><text x="28" y="82" class="p">작은 루프 · 낮은 Lground</text>
+    <rect x="55" y="350" width="370" height="95" rx="14" fill="#e6f4f1" stroke="#0b7177"/>
+    <text x="240" y="400" text-anchor="middle" class="h">DUT PCB</text>
+    <circle cx="205" cy="350" r="10" fill="#bb7b36"/><circle cx="295" cy="350" r="10" fill="#8e6234"/>
+    <path d="M205 350L240 195" stroke="#102426" stroke-width="12" stroke-linecap="round"/>
+    <path d="M240 195L290 132" stroke="#687d7f" stroke-width="28" stroke-linecap="round"/>
+    <path d="M280 170C325 210 322 285 295 350" fill="none" stroke="#2b7354" stroke-width="7"/>
+    <path d="M205 350C180 300 187 240 240 195" fill="none" stroke="#2b7354" stroke-width="3" stroke-dasharray="6 5"/>
+    <text x="240" y="480" text-anchor="middle" class="h" fill="#2b7354">실제 DUT 파형에 더 가까움</text>
+  </g>
+  <g transform="translate(355 570)">
+    <text x="0" y="0" class="mono">Probe model: Rin ∥ Cin + Lground</text>
+  </g>
+</svg>
