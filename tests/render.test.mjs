@@ -108,6 +108,101 @@ test("lesson renderer creates block sections, inline lab and navigation", () => 
   assert.match(html, /href="#\/lesson\/next"/);
 });
 
+test("lesson renderer surfaces escaped objectives and safety before lesson blocks", () => {
+  const lesson = {
+    ...course[0].lessons[0],
+    learningObjectives: [
+      "전압 <기준>을 설명한다.",
+      "전력을 계산한다.",
+    ],
+    safety: [
+      '보호접지 <script>alert("x")</script>를 확인한다.',
+    ],
+  };
+  const html = renderLesson(lesson, {
+    part: course[0],
+    previous: null,
+    next: null,
+    completed: false,
+  });
+
+  assert.match(html, /class="lesson-objectives"[^>]*aria-labelledby="lesson-objectives-title"/);
+  assert.match(html, /<h2 id="lesson-objectives-title">학습 목표<\/h2>/);
+  assert.match(html, /전압 &lt;기준&gt;을 설명한다\./);
+  assert.match(html, /class="lesson-safety" role="note"[^>]*aria-labelledby="lesson-safety-title"/);
+  assert.match(html, /<h2 id="lesson-safety-title">안전 먼저<\/h2>/);
+  assert.match(html, /보호접지 &lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;를 확인한다\./);
+  assert.doesNotMatch(html, /<script>/);
+
+  const objectiveIndex = html.indexOf('class="lesson-objectives"');
+  const safetyIndex = html.indexOf('class="lesson-safety"');
+  const blocksIndex = html.indexOf('class="lesson-blocks"');
+  assert.ok(objectiveIndex > html.indexOf('class="lesson-summary"'));
+  assert.ok(objectiveIndex < safetyIndex);
+  assert.ok(safetyIndex < blocksIndex);
+});
+
+test("lesson renderer sanitizes references and keeps invalid URLs non-clickable", () => {
+  const lesson = {
+    ...course[0].lessons[0],
+    sources: [
+      {
+        title: "공식 <자료>",
+        url: "https://example.com/reference?a=1&b=2",
+        kind: "standard",
+      },
+      {
+        title: "스크립트 <출처>",
+        url: "javascript:alert(1)",
+        kind: "unsafe",
+      },
+      {
+        title: "FTP 자료",
+        url: "ftp://example.com/reference",
+        kind: "archive",
+      },
+      {
+        title: "깨진 URL 자료",
+        url: "not a url",
+        kind: "reference",
+      },
+    ],
+  };
+  const html = renderLesson(lesson, {
+    part: course[0],
+    previous: null,
+    next: null,
+    completed: false,
+  });
+  const references = html.match(/<footer class="lesson-references"[\s\S]*?<\/footer>/)?.[0];
+
+  assert.ok(references);
+  assert.match(references, /<h2 id="lesson-references-title">참고 자료<\/h2>/);
+  assert.match(
+    references,
+    /href="https:\/\/example\.com\/reference\?a=1&amp;b=2" target="_blank" rel="noopener noreferrer"/,
+  );
+  assert.match(references, /공식 &lt;자료&gt;/);
+  assert.match(references, /스크립트 &lt;출처&gt;/);
+  assert.match(references, /FTP 자료/);
+  assert.match(references, /깨진 URL 자료/);
+  assert.equal((references.match(/<a /g) ?? []).length, 1);
+  assert.doesNotMatch(references, /href="(?:javascript|ftp):/);
+  assert.ok(html.indexOf('class="lesson-references"') > html.indexOf('class="lesson-blocks"'));
+  assert.ok(html.indexOf('class="lesson-references"') < html.indexOf('class="completion-card"'));
+});
+
+test("lesson renderer omits empty optional metadata regions", () => {
+  const html = renderLesson(course[0].lessons[0], {
+    part: course[0],
+    previous: null,
+    next: null,
+    completed: false,
+  });
+
+  assert.doesNotMatch(html, /lesson-objectives|lesson-safety|lesson-references/);
+});
+
 test("lesson renderer displays generated manifest diagrams as lazy accessible figures", () => {
   const lesson = {
     ...course[0].lessons[0],

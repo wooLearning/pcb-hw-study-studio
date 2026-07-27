@@ -90,6 +90,41 @@ body {
   color: #222 !important;
 }
 
+.lesson-objectives,
+.lesson-safety,
+.lesson-references {
+  break-inside: avoid;
+}
+
+.lesson-objectives,
+.lesson-safety {
+  border-color: #999 !important;
+  background: #fff !important;
+}
+
+.lesson-objectives h2,
+.lesson-objectives li,
+.lesson-safety h2,
+.lesson-safety li,
+.lesson-references h2,
+.lesson-reference__title,
+.lesson-references small {
+  color: #000 !important;
+}
+
+.lesson-references li > a,
+.lesson-reference--plain {
+  border-color: #aaa !important;
+  background: #fff !important;
+}
+
+.lesson-references a[href^="http"]::after {
+  content: " (" attr(href) ")";
+  color: #333;
+  font-size: 8.5pt;
+  overflow-wrap: anywhere;
+}
+
 .lesson-block {
   padding: 18pt 0;
   border-top: 1px solid #bbb;

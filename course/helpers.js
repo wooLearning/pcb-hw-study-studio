@@ -4,6 +4,76 @@ const isStructuredBlock = (value) => (
   && !Array.isArray(value)
 );
 
+const cloneAndDeepFreeze = (value) => {
+  if (Array.isArray(value)) {
+    return Object.freeze(value.map((entry) => cloneAndDeepFreeze(entry)));
+  }
+  if (value !== null && typeof value === "object") {
+    return Object.freeze(Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, cloneAndDeepFreeze(entry)]),
+    ));
+  }
+  return value;
+};
+
+const paragraph = (text, extra = {}) => ({ kind: "paragraph", text, ...extra });
+const bullets = (items) => ({ kind: "bullets", items });
+const equation = (expression, label) => ({ kind: "equation", expression, label });
+const withVisibleBody = (body, segments) => [
+  paragraph(body),
+  ...segments.filter((segment) =>
+    !(segment.kind === "paragraph" && segment.text === body)),
+];
+
+export const narrative = (body, ...texts) => ({
+  body,
+  segments: withVisibleBody(body, texts.map((text) => paragraph(text))),
+});
+
+export const formulaBlock = ({ body, expression, label, conditions, notes }) => ({
+  body,
+  conditions,
+  segments: withVisibleBody(body, [
+    equation(expression, label),
+    ...(conditions.length > 0
+      ? [bullets(conditions.map((condition) => `성립 조건 — ${condition}`))]
+      : []),
+    ...notes.map((text) => paragraph(text)),
+  ]),
+});
+
+export const pcbBlock = (body, items) => ({
+  body,
+  segments: [paragraph(body), bullets(items)],
+});
+
+export const measurementBlock = (
+  body,
+  { connection, settings, observation, uncertainty },
+) => ({
+  body,
+  segments: withVisibleBody(body, [
+    paragraph(connection, { measurementRole: "connection" }),
+    paragraph(settings, { measurementRole: "settings" }),
+    paragraph(observation, { measurementRole: "observation" }),
+    paragraph(uncertainty, { measurementRole: "uncertainty" }),
+  ]),
+});
+
+export const failureBlock = (body, items) => ({
+  body,
+  segments: [paragraph(body), bullets(items)],
+});
+
+export const checkpointBlock = (body, { concept, calculation, judgment }) => ({
+  body,
+  segments: withVisibleBody(body, [
+    paragraph(`개념 — ${concept}`),
+    paragraph(`계산 — ${calculation}`),
+    paragraph(`판단 — ${judgment}`),
+  ]),
+});
+
 export const block = (type, title, content, extra = {}) => ({
   type,
   title,
@@ -23,9 +93,13 @@ export function lesson(id, title, summary, blocks, options = {}) {
     blocks,
     ...(options.learningObjectives === undefined
       ? {}
-      : { learningObjectives: options.learningObjectives }),
-    ...(options.sources === undefined ? {} : { sources: options.sources }),
-    ...(options.safety === undefined ? {} : { safety: options.safety }),
+      : { learningObjectives: cloneAndDeepFreeze(options.learningObjectives) }),
+    ...(options.sources === undefined
+      ? {}
+      : { sources: cloneAndDeepFreeze(options.sources) }),
+    ...(options.safety === undefined
+      ? {}
+      : { safety: cloneAndDeepFreeze(options.safety) }),
   };
 }
 

@@ -87,6 +87,110 @@
   line-height: 1.2;
 }
 
+.lesson-objectives {
+  margin-top: 28px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.lesson-objectives h2,
+.lesson-safety h2,
+.lesson-references h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.4;
+  letter-spacing: -.01em;
+}
+
+.lesson-objectives ol,
+.lesson-safety ul {
+  margin: 12px 0 0;
+  padding-left: 1.35em;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.7;
+  word-break: keep-all;
+}
+
+.lesson-objectives li + li,
+.lesson-safety li + li {
+  margin-top: 6px;
+}
+
+.lesson-objectives li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.lesson-safety {
+  margin: 32px 0 0;
+  padding: 20px 22px;
+  border: 1px solid rgba(154, 103, 0, .24);
+  border-left: 4px solid var(--warning);
+  border-radius: var(--radius-md);
+  background: #fffbeb;
+}
+
+.lesson-safety h2,
+.lesson-safety li::marker {
+  color: var(--warning);
+}
+
+.lesson-references {
+  margin-top: 40px;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+
+.lesson-references ol {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lesson-references li > a,
+.lesson-reference--plain {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  text-decoration: none;
+}
+
+.lesson-references a {
+  color: var(--accent);
+}
+
+.lesson-references a:hover {
+  border-color: rgba(0, 113, 227, .28);
+  background: #f7fbff;
+}
+
+.lesson-reference__title {
+  color: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.lesson-references small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.lesson-reference--plain {
+  color: var(--text-secondary);
+}
+
 .lesson-figure {
   margin: 38px 0 4px;
   overflow: hidden;
@@ -567,7 +671,9 @@
 
   .equation,
   .formula-line,
-  .textbook-note {
+  .textbook-note,
+  .lesson-objectives,
+  .lesson-safety {
     padding: 18px;
   }
 

@@ -233,6 +233,28 @@ test("lesson learning tools use bright grouped surfaces", async () => {
   assert.match(css, /\.inline-figure\s+img\s*\{[^}]*max-width:\s*100%/s);
 });
 
+test("lesson metadata uses restrained accessible reading surfaces", async () => {
+  const css = await readFile(new URL("../styles/lesson.css", import.meta.url), "utf8");
+
+  assert.match(
+    css,
+    /\.lesson-objectives\s*\{[^}]*border:\s*1px\s+solid\s+var\(--line\);[^}]*background:\s*var\(--surface-muted\);/s,
+  );
+  assert.match(
+    css,
+    /\.lesson-safety\s*\{[^}]*border:\s*1px\s+solid\s+rgba\(154,\s*103,\s*0,\s*\.24\);[^}]*border-left:\s*4px\s+solid\s+var\(--warning\);[^}]*background:\s*#fffbeb;/s,
+  );
+  assert.match(
+    css,
+    /\.lesson-references\s*\{[^}]*border-top:\s*1px\s+solid\s+var\(--line\);/s,
+  );
+  assert.match(css, /\.lesson-references\s+a\s*\{[^}]*color:\s*var\(--accent\)/s);
+  assert.doesNotMatch(
+    css,
+    /\.lesson-(?:objectives|safety|references)[^{]*::(?:before|after)\s*\{/,
+  );
+});
+
 test("reader and lab styles preserve keyboard, motion, and mobile accessibility", async () => {
   const lessonCss = await readFile(new URL("../styles/lesson.css", import.meta.url), "utf8");
   const labCss = await readFile(new URL("../styles/lab.css", import.meta.url), "utf8");
@@ -264,6 +286,18 @@ test("print stylesheet emits clean article content and hides interactive chrome"
   );
   assert.match(css, /\.scope-frame\s*\{[^}]*display:\s*none\s*!important;/s);
   assert.match(css, /\.inline-figure\s+img,\s*\.lesson-figure\s+img\s*\{[^}]*max-width:\s*100%/s);
+  assert.match(
+    css,
+    /\.lesson-objectives,\s*\.lesson-safety,\s*\.lesson-references\s*\{[^}]*break-inside:\s*avoid;/s,
+  );
+  assert.match(
+    css,
+    /\.lesson-references\s+a\[href\^="http"\]::after\s*\{[^}]*content:\s*" \(" attr\(href\) "\)";/s,
+  );
+  assert.doesNotMatch(
+    css,
+    /\.lesson-(?:objectives|safety|references)[^{]*\{[^}]*display:\s*none/s,
+  );
 });
 
 test("the 2D Lab plot uses a high-contrast light-theme palette without glow", async () => {

@@ -1,4 +1,13 @@
-import { conceptLesson, part } from "./helpers.js";
+import {
+  checkpointBlock,
+  conceptLesson,
+  failureBlock,
+  formulaBlock,
+  measurementBlock,
+  narrative,
+  part,
+  pcbBlock,
+} from "./helpers.js";
 
 const MIT_SIGNALS = {
   title: "MIT Unified Engineering Signals and Systems",
@@ -25,55 +34,6 @@ const TEK_PROBES = {
   url: "https://www.tek.com/en/documents/whitepaper/abcs-probes-primer",
   kind: "manufacturer-white-paper",
 };
-
-const paragraph = (text, extra = {}) => ({ kind: "paragraph", text, ...extra });
-const bullets = (items) => ({ kind: "bullets", items });
-const equation = (expression, label) => ({ kind: "equation", expression, label });
-const withVisibleBody = (body, segments) => [
-  paragraph(body),
-  ...segments.filter((segment) =>
-    !(segment.kind === "paragraph" && segment.text === body)),
-];
-const narrative = (body, ...texts) => ({
-  body,
-  segments: withVisibleBody(body, texts.map((text) => paragraph(text))),
-});
-const formulaBlock = ({ body, expression, label, conditions, notes }) => ({
-  body,
-  conditions,
-  segments: withVisibleBody(body, [
-    equation(expression, label),
-    ...(conditions.length > 0
-      ? [bullets(conditions.map((condition) => `성립 조건 — ${condition}`))]
-      : []),
-    ...notes.map((text) => paragraph(text)),
-  ]),
-});
-const pcbBlock = (body, items) => ({
-  body,
-  segments: [paragraph(body), bullets(items)],
-});
-const measurementBlock = (body, { connection, settings, observation, uncertainty }) => ({
-  body,
-  segments: withVisibleBody(body, [
-    paragraph(connection, { measurementRole: "connection" }),
-    paragraph(settings, { measurementRole: "settings" }),
-    paragraph(observation, { measurementRole: "observation" }),
-    paragraph(uncertainty, { measurementRole: "uncertainty" }),
-  ]),
-});
-const failureBlock = (body, items) => ({
-  body,
-  segments: [paragraph(body), bullets(items)],
-});
-const checkpointBlock = (body, { concept, calculation, judgment }) => ({
-  body,
-  segments: withVisibleBody(body, [
-    paragraph(`개념 — ${concept}`),
-    paragraph(`계산 — ${calculation}`),
-    paragraph(`판단 — ${judgment}`),
-  ]),
-});
 
 const lessons = [
   conceptLesson({

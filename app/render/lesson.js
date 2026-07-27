@@ -4,6 +4,63 @@ import { renderBlock } from "./blocks.js";
 import { segmentsToText } from "./segments.js";
 
 const blockText = (block) => block.segments?.length ? segmentsToText(block.segments) : block.body;
+const isText = (value) => typeof value === "string" && value.trim().length > 0;
+
+function textItems(value) {
+  return Array.isArray(value) ? value.filter(isText) : [];
+}
+
+function renderObjectives(learningObjectives) {
+  const objectives = textItems(learningObjectives);
+  if (objectives.length === 0) return "";
+  return `<section class="lesson-objectives" aria-labelledby="lesson-objectives-title">
+        <h2 id="lesson-objectives-title">학습 목표</h2>
+        <ol>${objectives.map((objective) => `<li>${escapeHtml(objective)}</li>`).join("")}</ol>
+      </section>`;
+}
+
+function renderSafety(safetyGuidance) {
+  const safety = textItems(safetyGuidance);
+  if (safety.length === 0) return "";
+  return `<aside class="lesson-safety" role="note" aria-labelledby="lesson-safety-title">
+      <h2 id="lesson-safety-title">안전 먼저</h2>
+      <ul>${safety.map((warning) => `<li>${escapeHtml(warning)}</li>`).join("")}</ul>
+    </aside>`;
+}
+
+function safeHttpHref(value) {
+  if (!isText(value)) return null;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+function renderReferences(sources) {
+  const references = Array.isArray(sources)
+    ? sources.filter((source) => isText(source?.title))
+    : [];
+  if (references.length === 0) return "";
+
+  const items = references.map((source) => {
+    const href = safeHttpHref(source.url);
+    const kind = isText(source.kind)
+      ? `<small>${escapeHtml(source.kind)}</small>`
+      : "";
+    const content = `<span class="lesson-reference__title">${escapeHtml(source.title)}</span>${kind}`;
+    return href
+      ? `<li><a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${content}</a></li>`
+      : `<li><div class="lesson-reference--plain">${content}</div></li>`;
+  }).join("");
+
+  return `<footer class="lesson-references" aria-labelledby="lesson-references-title">
+      <h2 id="lesson-references-title">참고 자료</h2>
+      <ol>${items}</ol>
+    </footer>`;
+}
 
 function hasInlineLab(lesson, labId) {
   return lesson.blocks.some((block) =>
@@ -27,6 +84,9 @@ function renderManifestDiagrams(lesson) {
 
 export function renderLesson(lesson, context) {
   const tags = (lesson.tags ?? []).map((tag) => `<span>${escapeHtml(tag)}</span>`).join("");
+  const objectives = renderObjectives(lesson.learningObjectives);
+  const safety = renderSafety(lesson.safety);
+  const references = renderReferences(lesson.sources);
   const diagram = lesson.diagram ? `<figure class="lesson-figure">
     <img src="${escapeHtml(lesson.diagram)}" alt="${escapeHtml(lesson.title)} 핵심 구조 다이어그램" loading="lazy">
     <figcaption>구조를 따라가며 전압·전류·장·귀환 경로를 함께 읽어 보세요.</figcaption>
@@ -43,11 +103,14 @@ export function renderLesson(lesson, context) {
       <h1>${escapeHtml(lesson.title)}</h1>
       <p class="lesson-summary">${escapeHtml(lesson.summary)}</p>
       <div class="lesson-tags">${tags}</div>
+      ${objectives}
     </header>
+    ${safety}
     ${diagram}
     ${manifestDiagrams}
     <div class="lesson-blocks">${lesson.blocks.map(renderBlock).join("")}</div>
     ${lab}
+    ${references}
     <section class="completion-card">
       <div><small>LEARNING LOG</small><strong>${context.completed ? "학습 완료로 기록됨" : "이 Lesson을 이해했나요?"}</strong></div>
       <button class="${context.completed ? "is-done" : ""}" id="complete-lesson" type="button">${context.completed ? "✓ 완료됨" : "완료 표시"}</button>

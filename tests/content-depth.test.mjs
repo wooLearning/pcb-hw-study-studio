@@ -553,6 +553,48 @@ test("Part 01-03 structured blocks preserve legacy bodies and formula conditions
   }
 });
 
+test("Part 01-03 import the shared structured lesson DSL without local copies", async () => {
+  for (const file of [
+    "../course/part-01-orientation.js",
+    "../course/part-02-signals.js",
+    "../course/part-03-circuits.js",
+  ]) {
+    const source = await readFile(new URL(file, import.meta.url), "utf8");
+    assert.match(source, /from "\.\/helpers\.js"/, file);
+    for (const name of [
+      "withVisibleBody",
+      "narrative",
+      "formulaBlock",
+      "pcbBlock",
+      "measurementBlock",
+      "failureBlock",
+      "checkpointBlock",
+    ]) {
+      assert.doesNotMatch(
+        source,
+        new RegExp(String.raw`const ${name}\s*=`),
+        `${file} ${name}`,
+      );
+    }
+    for (const imported of [
+      "narrative",
+      "formulaBlock",
+      "pcbBlock",
+      "measurementBlock",
+      "failureBlock",
+      "checkpointBlock",
+    ]) {
+      assert.match(
+        source,
+        new RegExp(
+          String.raw`import[\s\S]*?\b${imported}\b[\s\S]*?from "\.\/helpers\.js"`,
+        ),
+        `${file} imports ${imported}`,
+      );
+    }
+  }
+});
+
 test("scale intuition uses a physically consistent 100 ps length example", () => {
   const pcbText = visibleBlockText("scale-intuition", "pcb");
 

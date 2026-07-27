@@ -10,6 +10,9 @@ export function buildSearchIndex(lessons) {
     searchTags: normalize((lesson.tags ?? []).join(" ")),
     searchBody: normalize([
       lesson.summary,
+      ...(lesson.learningObjectives ?? []),
+      ...(lesson.safety ?? []),
+      ...(lesson.sources ?? []).map((source) => source?.title),
       ...(lesson.blocks ?? []).flatMap((block) => [block.title, blockText(block)]),
     ].join(" ")),
   }));

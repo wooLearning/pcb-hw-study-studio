@@ -36,6 +36,27 @@ test("search indexes visible segment text instead of hidden legacy body text", (
   assert.deepEqual(searchLessons(index, "숨겨진레거시본문"), []);
 });
 
+test("search indexes objectives, safety guidance, and source titles", () => {
+  const index = buildSearchIndex([{
+    id: "metadata-search",
+    title: "메타데이터 검색",
+    summary: "고유어가 없는 요약",
+    tags: [],
+    learningObjectives: ["과도응답판단어를 설명한다."],
+    safety: ["보호접지안전어를 확인한다."],
+    sources: [{
+      title: "공식원자료검색어",
+      url: "https://example.com/reference",
+      kind: "standard",
+    }],
+    blocks: [{ title: "본문", body: "일반 설명" }],
+  }]);
+
+  assert.equal(searchLessons(index, "과도응답판단어")[0].id, "metadata-search");
+  assert.equal(searchLessons(index, "보호접지안전어")[0].id, "metadata-search");
+  assert.equal(searchLessons(index, "공식원자료검색어")[0].id, "metadata-search");
+});
+
 test("study store persists completion, bookmarks and theme", () => {
   const storage = createMemoryStorage();
   const store = createStudyStore(storage);

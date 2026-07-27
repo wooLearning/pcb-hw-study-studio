@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { renderSegments, segmentsToText } from "../app/render/segments.js";
 import { renderBlock } from "../app/render/blocks.js";
 import { block, conceptLesson, lesson } from "../course/helpers.js";
+import * as courseHelpers from "../course/helpers.js";
 
 test("renderSegments mixes narrative, bullets, and equations", () => {
   const html = renderSegments([
@@ -232,4 +233,94 @@ test("lesson helpers pass learning metadata and optional safety through", () => 
   assert.deepEqual(generated.blocks[4].conditions, [
     "전압과 전류가 같은 기준 방향을 쓴다.",
   ]);
+});
+
+test("shared structured DSL preserves the exact visible-body block shapes", () => {
+  for (const name of [
+    "narrative",
+    "formulaBlock",
+    "pcbBlock",
+    "measurementBlock",
+    "failureBlock",
+    "checkpointBlock",
+  ]) {
+    assert.equal(typeof courseHelpers[name], "function", `${name} export`);
+  }
+
+  assert.deepEqual(courseHelpers.narrative("기존 본문", "추가 설명", "기존 본문"), {
+    body: "기존 본문",
+    segments: [
+      { kind: "paragraph", text: "기존 본문" },
+      { kind: "paragraph", text: "추가 설명" },
+    ],
+  });
+  assert.deepEqual(courseHelpers.formulaBlock({
+    body: "V=IR",
+    expression: "V = IR",
+    label: "옴의 법칙",
+    conditions: ["선형 저항이다."],
+    notes: ["단위를 확인한다."],
+  }), {
+    body: "V=IR",
+    conditions: ["선형 저항이다."],
+    segments: [
+      { kind: "paragraph", text: "V=IR" },
+      { kind: "equation", expression: "V = IR", label: "옴의 법칙" },
+      { kind: "bullets", items: ["성립 조건 — 선형 저항이다."] },
+      { kind: "paragraph", text: "단위를 확인한다." },
+    ],
+  });
+  assert.deepEqual(courseHelpers.measurementBlock("측정 본문", {
+    connection: "연결",
+    settings: "설정",
+    observation: "관찰",
+    uncertainty: "오차",
+  }), {
+    body: "측정 본문",
+    segments: [
+      { kind: "paragraph", text: "측정 본문" },
+      { kind: "paragraph", text: "연결", measurementRole: "connection" },
+      { kind: "paragraph", text: "설정", measurementRole: "settings" },
+      { kind: "paragraph", text: "관찰", measurementRole: "observation" },
+      { kind: "paragraph", text: "오차", measurementRole: "uncertainty" },
+    ],
+  });
+});
+
+test("lesson clones and deep-freezes independent metadata collections", () => {
+  const learningObjectives = ["원리를 설명한다.", "값을 계산한다.", "결과를 판단한다."];
+  const safety = ["전원을 끈 뒤 연결한다."];
+  const sharedSource = {
+    title: "공식 자료",
+    url: "https://example.com/reference",
+    kind: "standard",
+  };
+  const sources = [sharedSource];
+  const first = lesson("first", "첫 Lesson", "첫 설명", [], {
+    learningObjectives,
+    sources,
+    safety,
+  });
+  const second = lesson("second", "둘째 Lesson", "둘째 설명", [], {
+    learningObjectives,
+    sources,
+    safety,
+  });
+
+  assert.notStrictEqual(first.learningObjectives, learningObjectives);
+  assert.notStrictEqual(first.safety, safety);
+  assert.notStrictEqual(first.sources, sources);
+  assert.notStrictEqual(first.sources[0], sharedSource);
+  assert.notStrictEqual(first.sources, second.sources);
+  assert.notStrictEqual(first.sources[0], second.sources[0]);
+  assert.equal(Object.isFrozen(first.learningObjectives), true);
+  assert.equal(Object.isFrozen(first.safety), true);
+  assert.equal(Object.isFrozen(first.sources), true);
+  assert.equal(Object.isFrozen(first.sources[0]), true);
+  assert.throws(() => first.learningObjectives.push("변조"));
+  assert.throws(() => {
+    first.sources[0].title = "변조";
+  });
+  assert.deepEqual(learningObjectives, ["원리를 설명한다.", "값을 계산한다.", "결과를 판단한다."]);
+  assert.equal(sharedSource.title, "공식 자료");
 });
