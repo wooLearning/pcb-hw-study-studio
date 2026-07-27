@@ -668,6 +668,131 @@ test("Part 04-06 import the shared structured lesson DSL without local copies", 
   }
 });
 
+test("Part 07-09 meet the content depth contract with zero errors", () => {
+  const report = auditCourse(course, { partNumbers: [7, 8, 9] });
+
+  assert.deepEqual(report.errors, []);
+  assert.equal(report.parts.length, 3);
+  assert.equal(report.parts.reduce((sum, part) => sum + part.lessonCount, 0), 15);
+});
+
+test("Part 07-09 structured blocks preserve legacy bodies and formula conditions visibly", () => {
+  const pcbSiPi = flattenLessons(course).filter(({ partNumber }) =>
+    [7, 8, 9].includes(partNumber));
+
+  for (const lesson of pcbSiPi) {
+    for (const block of lesson.blocks.filter(({ segments }) => segments !== undefined)) {
+      const visibleText = segmentsToText(block.segments);
+      assert.ok(
+        visibleText.includes(block.body),
+        `${lesson.id} ${block.type} must visibly preserve its legacy body`,
+      );
+      if (block.type === "formula") {
+        for (const condition of block.conditions ?? []) {
+          assert.ok(
+            visibleText.includes(condition),
+            `${lesson.id} formula must visibly preserve condition: ${condition}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("Part 07-09 import the shared structured lesson DSL without local copies", async () => {
+  for (const file of [
+    "../course/part-07-pcb.js",
+    "../course/part-08-si.js",
+    "../course/part-09-pi.js",
+  ]) {
+    const source = await readFile(new URL(file, import.meta.url), "utf8");
+    assert.match(source, /from "\.\/helpers\.js"/, file);
+    for (const name of [
+      "withVisibleBody",
+      "narrative",
+      "formulaBlock",
+      "pcbBlock",
+      "measurementBlock",
+      "failureBlock",
+      "checkpointBlock",
+    ]) {
+      assert.doesNotMatch(
+        source,
+        new RegExp(String.raw`const ${name}\s*=`),
+        `${file} ${name}`,
+      );
+    }
+    for (const imported of [
+      "narrative",
+      "formulaBlock",
+      "pcbBlock",
+      "measurementBlock",
+      "failureBlock",
+      "checkpointBlock",
+    ]) {
+      assert.match(
+        source,
+        new RegExp(
+          String.raw`import[\s\S]*?\b${imported}\b[\s\S]*?from "\.\/helpers\.js"`,
+        ),
+        `${file} imports ${imported}`,
+      );
+    }
+  }
+});
+
+test("Part 07-09 state the critical fabrication, SI, and PI model limits", () => {
+  const materials = [
+    visibleBlockText("pcb-materials", "principle"),
+    visibleBlockText("pcb-materials", "pcb"),
+  ].join(" ");
+  assert.match(materials, /Dk[^.]*(주파수|온도)/);
+  assert.match(materials, /(glass weave|유리직조)/i);
+  assert.match(materials, /(동박 거칠기|copper roughness)/i);
+  assert.match(materials, /(제조사|fabricator)[^.]*(데이터시트|공정|스택업)/i);
+
+  const riseTime = [
+    visibleBlockText("rise-time", "answer"),
+    visibleBlockText("rise-time", "formula"),
+  ].join(" ");
+  assert.match(riseTime, /클록[^.]*(상승시간|하강시간)/);
+  assert.match(riseTime, /(가우시안|단일극|10[–-]90%)/);
+  assert.match(riseTime, /(경험식|휴리스틱|검토 시작)/);
+
+  const crosstalk = [
+    visibleBlockText("crosstalk-timing", "principle"),
+    visibleBlockText("crosstalk-timing", "pcb"),
+  ].join(" ");
+  assert.match(crosstalk, /(NEXT|근단)/);
+  assert.match(crosstalk, /(FEXT|원단)/);
+  assert.match(crosstalk, /3W[^.]*(절대|보장|보편)/);
+  assert.match(crosstalk, /(필드 솔버|S-parameter|측정)/);
+
+  const target = [
+    visibleBlockText("pdn-target-impedance", "principle"),
+    visibleBlockText("pdn-target-impedance", "formula"),
+  ].join(" ");
+  assert.match(target, /(공학적 상한|설계 경계|engineering bound)/i);
+  assert.match(target, /(전체|반쪽)[^.]*(전압|스텝|편차)/);
+  assert.match(target, /(대역|주파수)[^.]*(공간|관측 위치)/);
+
+  const decoupling = [
+    visibleBlockText("decoupling-layout", "principle"),
+    visibleBlockText("decoupling-layout", "pcb"),
+  ].join(" ");
+  assert.match(decoupling, /(anti-resonance|안티레조넌스|반공진)/i);
+  assert.match(decoupling, /(감쇠|damping)/i);
+  assert.match(decoupling, /(값 뿌리기|용량값만|명목값만)/);
+
+  const controlLoop = [
+    visibleBlockText("control-loop", "answer"),
+    visibleBlockText("control-loop", "principle"),
+  ].join(" ");
+  assert.match(controlLoop, /(위상여유|phase margin)/i);
+  assert.match(controlLoop, /(광대역 PDN|목표 임피던스)[^.]*(구분|같지|별개)/);
+  assert.match(controlLoop, /(소자|토폴로지|제조사)[^.]*(안정|조건)/);
+});
+
 test("Part 04-06 state the critical model limits used in hardware work", () => {
   const resonance = [
     visibleBlockText("rlc-resonance", "principle"),
