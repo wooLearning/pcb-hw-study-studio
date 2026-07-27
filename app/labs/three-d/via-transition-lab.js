@@ -176,12 +176,14 @@ function populateVia({ THREE, groups, model, colors }) {
     ],
     colors.amber,
   );
-  addArrow(THREE, groups.returnPath, {
-    origin: [signalX, 2.62, returnZ],
-    direction: [0, -1, 0],
+  const returnArrow = addArrow(THREE, groups.returnPath, {
+    origin: [signalX, -2.1, returnZ],
+    direction: [0, 1, 0],
     length: 4.2,
     color: colors.amber,
   });
+  returnArrow.name = "return-via-current-arrow";
+  returnArrow.userData.direction = "lower-to-upper";
 }
 
 async function loadVendoredThree() {

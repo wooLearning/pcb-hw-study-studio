@@ -2150,6 +2150,132 @@ test("field energy average Poynting factor follows cosine through reversal", asy
   controller.dispose();
 });
 
+test("field energy scene shares one PCB coordinate transform with E and H geometry", async () => {
+  const THREE = await import("../vendor/three.module.min.js");
+  const {
+    buildFieldEnergyScene,
+    createFieldEnergyModel,
+  } = await import("../app/labs/three-d/field-energy-lab.js");
+  const model = createFieldEnergyModel();
+  const scene = new THREE.Scene();
+  const shell = { kind: "three-d", scene, renderOnce() {} };
+  const controller = await buildFieldEnergyScene(shell, model, {
+    loadThree: async () => THREE,
+  });
+  const trace = scene.getObjectByName("field-energy-trace");
+  const plane = scene.getObjectByName("field-energy-reference-plane");
+  const electric = scene.getObjectByName("field-energy-e-field");
+  const magnetic = scene.getObjectByName("field-energy-h-field");
+  const traceBounds = new THREE.Box3().setFromObject(trace);
+  const planeBounds = new THREE.Box3().setFromObject(plane);
+  const scale = trace.userData.metersToSceneUnits;
+  const firstE = electric.children.find(({ name }) => name === "e-field-line");
+  const firstH = magnetic.children.find(({ name }) => name === "h-field-line");
+  firstH.geometry.computeBoundingBox();
+  const hCenter = new THREE.Vector3();
+  firstH.geometry.boundingBox.getCenter(hCenter);
+  const ePositions = firstE.geometry.getAttribute("position");
+
+  assert.equal(scale, plane.userData.metersToSceneUnits);
+  assert.ok(Math.abs(
+    traceBounds.min.y - model.eField.dimensions.traceSurfaceYM * scale,
+  ) < 1e-6);
+  assert.ok(Math.abs(
+    planeBounds.max.y - model.eField.dimensions.referenceSurfaceYM * scale,
+  ) < 1e-6);
+  assert.ok(Math.abs(
+    ePositions.getY(0) - traceBounds.min.y,
+  ) < 1e-6);
+  assert.ok(Math.abs(
+    ePositions.getY(ePositions.count - 1) - planeBounds.max.y,
+  ) < 1e-6);
+  assert.ok(Math.abs(
+    hCenter.y - model.hField.currentAxis.originM.y * scale,
+  ) < 1e-6);
+  assert.ok(Math.abs(
+    hCenter.z - model.hField.currentAxis.originM.z * scale,
+  ) < 1e-6);
+  controller.dispose();
+});
+
+test("field scene exposes E and H direction markers and synchronizes the average S label", async () => {
+  const THREE = await import("../vendor/three.module.min.js");
+  const {
+    buildFieldEnergyScene,
+    createFieldEnergyLab,
+    createFieldEnergyModel,
+  } = await import("../app/labs/three-d/field-energy-lab.js");
+  const model = createFieldEnergyModel();
+  const scene = new THREE.Scene();
+  const shell = { kind: "three-d", scene, renderOnce() {} };
+  const controller = await buildFieldEnergyScene(shell, model, {
+    loadThree: async () => THREE,
+  });
+  const eMarkers = [];
+  const hMarkers = [];
+  scene.traverse((object) => {
+    if (object.name === "e-direction-marker") eMarkers.push(object);
+    if (object.name === "h-direction-marker") hMarkers.push(object);
+  });
+  assert.equal(eMarkers.length, model.eField.lines.length);
+  assert.equal(hMarkers.length, model.hField.lines.length);
+  assert.ok(eMarkers.every(
+    ({ userData }) => userData.from === "signal-trace"
+      && userData.to === "reference-plane",
+  ));
+  assert.ok(hMarkers.every(
+    ({ userData }) => userData.currentAxis === "+x"
+      && userData.sense === "positive-rotation-about-x",
+  ));
+  const markerDirection = (marker) => (
+    new THREE.Vector3(0, 1, 0).applyQuaternion(marker.quaternion).normalize()
+  );
+  const markerIndex = Math.max(
+    0,
+    Math.floor((model.eField.lines[0].points.length - 1) * 0.55),
+  );
+  const expectedE = new THREE.Vector3(
+    ...Object.values(model.eField.lines[0].points[markerIndex + 1].positionM),
+  ).sub(new THREE.Vector3(
+    ...Object.values(model.eField.lines[0].points[markerIndex].positionM),
+  )).normalize();
+  assert.ok(markerDirection(eMarkers[0]).dot(expectedE) > 0.999);
+  const hCenter = new THREE.Vector3(
+    ...Object.values(model.hField.lines[0].centerM),
+  ).multiplyScalar(1000);
+  const radial = hMarkers[0].position.clone().sub(hCenter).normalize();
+  assert.ok(radial.clone().cross(markerDirection(hMarkers[0])).x > 0.95);
+
+  const documentRef = createFakeDocument();
+  const container = new FakeNode("div", documentRef);
+  const lab = createFieldEnergyLab({
+    createShell: async () => ({
+      kind: "fallback",
+      controls: {},
+      dispose() {},
+    }),
+  });
+  await lab.mount(container);
+  const nodes = () => walk(container);
+  const phase = nodes().find(
+    (node) => node.getAttribute("data-control-id") === "phase",
+  );
+  const sLabel = () => nodes().find((node) => node.className === "is-s");
+  assert.equal(sLabel().textContent, "평균 S → +x");
+  phase.value = "90";
+  phase.dispatchEvent({ type: "input", target: phase, currentTarget: phase });
+  assert.equal(sLabel().textContent, "평균 S=0");
+  assert.doesNotMatch(sLabel().textContent, /[+-]x/);
+  phase.value = "-90";
+  phase.dispatchEvent({ type: "input", target: phase, currentTarget: phase });
+  assert.equal(sLabel().textContent, "평균 S=0");
+  phase.value = "180";
+  phase.dispatchEvent({ type: "input", target: phase, currentTarget: phase });
+  assert.equal(sLabel().textContent, "평균 S → -x");
+  lab.dispose();
+  controller.dispose();
+});
+
 test("via transition model separates signal antipads from reference-connected return via", async () => {
   const { createViaTransitionModel } = await import(
     "../app/labs/three-d/via-transition-lab.js"
@@ -2237,6 +2363,54 @@ test("probe loop model grows induced-error tendency with lead length and faster 
   assert.match(fastEdge.caption, /빠른 에지.*유도 오차/);
   assert.match(fastEdge.safety, /보호접지|대지 공통모드/);
   assert.doesNotMatch(fastEdge.safety, /접지를 제거|스코프를 띄/);
+});
+
+test("probe lead length changes its arc while board contacts remain fixed", async () => {
+  const THREE = await import("../vendor/three.module.min.js");
+  const {
+    buildProbeLoopScene,
+    createProbeLoopModel,
+  } = await import("../app/labs/three-d/probe-loop-lab.js");
+  const short = createProbeLoopModel({ groundLeadLengthMm: 5, riseTimeNs: 5 });
+  const long = createProbeLoopModel({ groundLeadLengthMm: 150, riseTimeNs: 5 });
+
+  assert.deepEqual(short.contacts, long.contacts);
+  assert.deepEqual(short.leadPathMm[0], short.contacts.tip.positionMm);
+  assert.deepEqual(short.leadPathMm.at(-1), short.contacts.ground.positionMm);
+  assert.deepEqual(long.leadPathMm[0], long.contacts.tip.positionMm);
+  assert.deepEqual(long.leadPathMm.at(-1), long.contacts.ground.positionMm);
+  assert.ok(Math.abs(short.leadPathLengthMm - 5) < 0.02);
+  assert.ok(Math.abs(long.leadPathLengthMm - 150) < 0.2);
+  assert.ok(long.leadBulgeMm > short.leadBulgeMm);
+  assert.ok(long.loopAreaMm2 > short.loopAreaMm2);
+  assert.ok(long.inducedErrorTendency > short.inducedErrorTendency);
+  for (const contact of Object.values(short.contacts)) {
+    assert.ok(Math.abs(contact.positionMm.x) <= short.board.halfLengthMm);
+    assert.ok(Math.abs(contact.positionMm.z) <= short.board.halfWidthMm);
+  }
+
+  const scene = new THREE.Scene();
+  const shell = { kind: "three-d", scene, renderOnce() {} };
+  const controller = await buildProbeLoopScene(shell, long, {
+    loadThree: async () => THREE,
+  });
+  const lead = scene.getObjectByName("probe-ground-lead");
+  const positions = lead.geometry.getAttribute("position");
+  const first = long.leadPathMm[0];
+  const last = long.leadPathMm.at(-1);
+  assert.deepEqual(
+    [positions.getX(0), positions.getY(0), positions.getZ(0)],
+    [first.x, first.y, first.z],
+  );
+  assert.deepEqual(
+    [
+      positions.getX(positions.count - 1),
+      positions.getY(positions.count - 1),
+      positions.getZ(positions.count - 1),
+    ],
+    [last.x, last.y, last.z],
+  );
+  controller.dispose();
 });
 
 test("each new spatial lab is embedded once in the conceptually matching lesson", async () => {
@@ -2347,6 +2521,89 @@ test("new spatial lab async lifecycle disposes late shells without resurrecting 
   assert.equal(container.children.length, 0);
 });
 
+test("spatial remount owns async resources locally when scene builds finish out of order", async () => {
+  const { createFieldEnergyLab } = await import(
+    "../app/labs/three-d/field-energy-lab.js"
+  );
+  for (const staleOutcome of ["resolve", "reject"]) {
+    const documentRef = createFakeDocument();
+    const container = new FakeNode("div", documentRef);
+    const shells = [];
+    const pendingBuilds = [];
+    const controllers = [];
+    const fallbackHosts = [];
+    const lab = createFieldEnergyLab({
+      createShell: async () => {
+        const shell = {
+          kind: "three-d",
+          controls: {},
+          disposed: 0,
+          renderOnce() {},
+          dispose() {
+            this.disposed += 1;
+          },
+        };
+        shells.push(shell);
+        return shell;
+      },
+      buildScene: (shell) => new Promise((resolve, reject) => {
+        pendingBuilds.push({ shell, resolve, reject });
+      }),
+      renderFallback: (host) => {
+        fallbackHosts.push(host);
+        return { dispose() {} };
+      },
+    });
+
+    const firstMount = lab.mount(container);
+    while (pendingBuilds.length < 1) await Promise.resolve();
+    const secondMount = lab.mount(container);
+    while (pendingBuilds.length < 2) await Promise.resolve();
+    const currentController = {
+      disposed: 0,
+      updates: 0,
+      update() {
+        this.updates += 1;
+      },
+      dispose() {
+        this.disposed += 1;
+      },
+    };
+    controllers.push(currentController);
+    pendingBuilds[1].resolve(currentController);
+    await secondMount;
+    const currentRoot = container.children[0];
+
+    if (staleOutcome === "resolve") {
+      const staleController = {
+        disposed: 0,
+        update() {},
+        dispose() {
+          this.disposed += 1;
+        },
+      };
+      controllers.push(staleController);
+      pendingBuilds[0].resolve(staleController);
+    } else {
+      pendingBuilds[0].reject(new Error("stale scene failed"));
+    }
+    await firstMount;
+
+    assert.strictEqual(container.children[0], currentRoot, staleOutcome);
+    assert.equal(shells[1].disposed, 0, staleOutcome);
+    assert.equal(currentController.disposed, 0, staleOutcome);
+    assert.ok(currentController.updates >= 1, staleOutcome);
+    assert.equal(shells[0].disposed, 1, staleOutcome);
+    if (staleOutcome === "resolve") {
+      assert.equal(controllers[1].disposed, 1, staleOutcome);
+    }
+    assert.equal(fallbackHosts.length, 0, staleOutcome);
+    lab.dispose();
+    assert.equal(shells[1].disposed, 1, staleOutcome);
+    assert.equal(currentController.disposed, 1, staleOutcome);
+  }
+});
+
 test("new spatial lab scene failures fall back independently across instances", async () => {
   const { createViaTransitionLab } = await import(
     "../app/labs/three-d/via-transition-lab.js"
@@ -2446,6 +2703,29 @@ test("vendored Three via scene cuts signal antipads instead of drawing a plane s
   controller.dispose();
 });
 
+test("vendored Three via scene drives return current from lower to upper plane", async () => {
+  const THREE = await import("../vendor/three.module.min.js");
+  const {
+    buildViaTransitionScene,
+    createViaTransitionModel,
+  } = await import("../app/labs/three-d/via-transition-lab.js");
+  const scene = new THREE.Scene();
+  const shell = { kind: "three-d", scene, renderOnce() {} };
+  const controller = await buildViaTransitionScene(
+    shell,
+    createViaTransitionModel({ returnViaDistanceMm: 2 }),
+    { loadThree: async () => THREE },
+  );
+  const arrow = scene.getObjectByName("return-via-current-arrow");
+  const direction = new THREE.Vector3(0, 1, 0).applyQuaternion(arrow.quaternion);
+
+  assert.ok(direction.y > 0.999);
+  assert.ok(Math.abs(direction.x) < 1e-9);
+  assert.ok(Math.abs(direction.z) < 1e-9);
+  assert.equal(arrow.userData.direction, "lower-to-upper");
+  controller.dispose();
+});
+
 test("vendored Three spatial scenes toggle named groups and restore scene state", async () => {
   const THREE = await import("../vendor/three.module.min.js");
   const cases = [
@@ -2516,4 +2796,67 @@ test("new spatial lab styling keeps controls touch sized and honors reduced moti
     css,
     /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.spatial-lab/,
   );
+  assert.match(
+    css,
+    /\.spatial-lab-control input\[type="range"\][\s\S]*min-height:\s*44px[\s\S]*height:\s*44px/,
+  );
+});
+
+test("spatial labs expose one concise polite live region", async () => {
+  const factories = await Promise.all([
+    import("../app/labs/three-d/field-energy-lab.js").then(
+      ({ createFieldEnergyLab }) => createFieldEnergyLab,
+    ),
+    import("../app/labs/three-d/via-transition-lab.js").then(
+      ({ createViaTransitionLab }) => createViaTransitionLab,
+    ),
+    import("../app/labs/three-d/probe-loop-lab.js").then(
+      ({ createProbeLoopLab }) => createProbeLoopLab,
+    ),
+  ]);
+  for (const createLab of factories) {
+    const documentRef = createFakeDocument();
+    const container = new FakeNode("div", documentRef);
+    const lab = createLab({
+      createShell: async () => ({
+        kind: "fallback",
+        controls: {},
+        dispose() {},
+      }),
+    });
+    await lab.mount(container);
+    const nodes = walk(container);
+    const live = nodes.filter(
+      (node) => node.getAttribute("aria-live") === "polite",
+    );
+    const readout = nodes.find(
+      (node) => node.className === "spatial-lab-readout",
+    );
+    assert.equal(live.length, 1);
+    assert.equal(live[0].className, "spatial-lab-caption");
+    assert.equal(readout.getAttribute("aria-live"), null);
+    lab.dispose();
+  }
+});
+
+test("probe measurement safety note stays visible but outside live regions", async () => {
+  const { createProbeLoopLab } = await import(
+    "../app/labs/three-d/probe-loop-lab.js"
+  );
+  const documentRef = createFakeDocument();
+  const container = new FakeNode("div", documentRef);
+  const lab = createProbeLoopLab({
+    createShell: async () => ({
+      kind: "fallback",
+      controls: {},
+      dispose() {},
+    }),
+  });
+  await lab.mount(container);
+  const safety = walk(container).find(
+    (node) => node.className === "spatial-lab-safety",
+  );
+  assert.match(safety.textContent, /보호접지.*대지 공통모드/);
+  assert.equal(safety.getAttribute("aria-live"), null);
+  lab.dispose();
 });

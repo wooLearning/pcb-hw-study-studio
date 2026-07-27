@@ -471,8 +471,9 @@
   font-size: 13px;
 }
 
-.spatial-lab-control input {
-  min-height: 28px;
+.spatial-lab-control input[type="range"] {
+  min-height: 44px;
+  height: 44px;
   accent-color: var(--accent);
   cursor: pointer;
 }
@@ -619,6 +620,7 @@
 
 .spatial-lab-caption,
 .spatial-lab-readout,
+.spatial-lab-safety,
 .spatial-lab-disclaimer {
   margin: 0;
   line-height: 1.65;
@@ -636,6 +638,15 @@
   background: var(--accent-soft);
   color: var(--text-primary);
   font-size: 14px;
+}
+
+.spatial-lab-safety {
+  padding: 12px 14px;
+  border: 1px solid rgba(217, 119, 6, .28);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 247, 237, .82);
+  color: var(--text-primary);
+  font-size: 13px;
 }
 
 .spatial-lab-disclaimer {

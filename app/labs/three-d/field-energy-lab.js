@@ -20,6 +20,7 @@ const DEFAULT_STATE = Object.freeze({
   showH: true,
   showPoynting: true,
 });
+const METERS_TO_SCENE_UNITS = 1000;
 
 function fieldDimensions(stack) {
   return {
@@ -113,61 +114,130 @@ export function createFieldEnergyModel(state = DEFAULT_STATE) {
   };
 }
 
-function addPcb(THREE, group, colors) {
-  addBox(THREE, group, {
-    size: [38, 0.8, 22],
-    position: [0, 0, 0],
-    color: colors.plane,
-    opacity: 0.64,
+function scenePosition(positionM) {
+  return [
+    positionM.x * METERS_TO_SCENE_UNITS,
+    positionM.y * METERS_TO_SCENE_UNITS,
+    positionM.z * METERS_TO_SCENE_UNITS,
+  ];
+}
+
+function sceneSize(sizeM) {
+  return [
+    sizeM.x * METERS_TO_SCENE_UNITS,
+    sizeM.y * METERS_TO_SCENE_UNITS,
+    sizeM.z * METERS_TO_SCENE_UNITS,
+  ];
+}
+
+function addPcb(THREE, group, model, colors) {
+  const primitives = [
+    [model.stack.referencePlane, "field-energy-reference-plane", colors.plane, 0.64],
+    [model.stack.dielectric, "field-energy-dielectric", colors.dielectric, 0.28],
+    [model.stack.trace, "field-energy-trace", colors.copper, 1],
+  ];
+  for (const [primitive, name, color, opacity] of primitives) {
+    const mesh = addBox(THREE, group, {
+      size: sceneSize(primitive.geometry.sizeM),
+      position: scenePosition(primitive.geometry.centerM),
+      color,
+      opacity,
+      name,
+    });
+    mesh.userData.learningRole = primitive.role;
+    mesh.userData.metersToSceneUnits = METERS_TO_SCENE_UNITS;
+  }
+}
+
+function addDirectionMarker(
+  THREE,
+  group,
+  points,
+  color,
+  name,
+  userData,
+) {
+  const index = Math.max(0, Math.floor((points.length - 1) * 0.55));
+  const from = new THREE.Vector3(...points[index]);
+  const to = new THREE.Vector3(...points[Math.min(points.length - 1, index + 1)]);
+  const direction = to.clone().sub(from);
+  const segmentLength = direction.length();
+  if (segmentLength === 0) return null;
+  const marker = addArrow(THREE, group, {
+    origin: from.toArray(),
+    direction: direction.normalize().toArray(),
+    length: Math.max(0.42, Math.min(0.9, segmentLength * 3)),
+    color,
   });
-  addBox(THREE, group, {
-    size: [38, 1.8, 22],
-    position: [0, 1.3, 0],
-    color: colors.dielectric,
-    opacity: 0.28,
-  });
-  addBox(THREE, group, {
-    size: [34, 0.45, 1.15],
-    position: [0, 2.4, 0],
-    color: colors.copper,
-  });
+  marker.name = name;
+  Object.assign(marker.userData, userData);
+  return marker;
 }
 
 function populateFieldEnergy({ THREE, groups, model, colors }) {
-  addPcb(THREE, groups.board, colors);
+  addPcb(THREE, groups.board, model, colors);
   for (const line of model.eField.lines) {
-    addLine(
+    const points = line.points.map(({ positionM }) => scenePosition(positionM));
+    const object = addLine(
       THREE,
       groups.e,
-      line.points.map(({ positionM }) => [
-        positionM.x * 850,
-        positionM.y * 1000,
-        positionM.z * 850,
-      ]),
+      points,
       colors.blue,
+    );
+    object.name = "e-field-line";
+    addDirectionMarker(
+      THREE,
+      groups.e,
+      points,
+      colors.blue,
+      "e-direction-marker",
+      { from: "signal-trace", to: "reference-plane" },
     );
   }
   for (const line of model.hField.lines) {
-    addLine(
+    const points = line.points.map(({ positionM }) => scenePosition(positionM));
+    const object = addLine(
       THREE,
       groups.h,
-      line.points.map(({ positionM }) => [
-        positionM.x * 850,
-        positionM.y * 1000,
-        positionM.z * 850,
-      ]),
+      points,
       colors.amber,
       { dashed: true },
+    );
+    object.name = "h-field-line";
+    addDirectionMarker(
+      THREE,
+      groups.h,
+      points,
+      colors.amber,
+      "h-direction-marker",
+      {
+        currentAxis: "+x",
+        sense: "positive-rotation-about-x",
+      },
     );
   }
   const directionX = Math.sign(model.averagePowerFactor);
   const magnitude = Math.abs(model.averagePowerFactor);
+  const { lengthM, widthM, traceSurfaceYM, referenceSurfaceYM } =
+    model.eField.dimensions;
+  const arrowLength = lengthM * METERS_TO_SCENE_UNITS * 0.175 * magnitude;
+  const arrowY = (
+    (traceSurfaceYM + referenceSurfaceYM) / 2
+  ) * METERS_TO_SCENE_UNITS;
+  const arrowZ = widthM * METERS_TO_SCENE_UNITS * 0.24;
+  const originsX = [-0.3, -0.1, 0.1].map(
+    (factor) => factor * lengthM * METERS_TO_SCENE_UNITS,
+  );
   if (directionX !== 0 && model.layers.poynting) {
-    for (const x of [-12, -4, 4]) {
+    for (const x of originsX) {
       const arrow = addArrow(THREE, groups.poynting, {
-        origin: [directionX > 0 ? x : x + 7 * magnitude, 1.1, 5.2],
+        origin: [
+          directionX > 0 ? x : x + arrowLength,
+          arrowY,
+          arrowZ,
+        ],
         direction: [directionX, 0, 0],
-        length: 7 * magnitude,
+        length: arrowLength,
         color: colors.green,
       });
       arrow.name = "average-poynting-vector";
@@ -221,6 +291,13 @@ const config = Object.freeze({
   createModel: createFieldEnergyModel,
   buildScene: buildFieldEnergyScene,
   applyAction: (_action, state) => ({ ...state }),
+  updateDirectLabels(labels, model) {
+    const average = labels.get("average-s");
+    if (!average) return;
+    average.textContent = model.poynting.direction === "zero-average"
+      ? "평균 S=0"
+      : `평균 S → ${model.poynting.direction}`;
+  },
   controls: Object.freeze([
     Object.freeze({
       id: "phase",
@@ -239,9 +316,9 @@ const config = Object.freeze({
     Object.freeze({ id: "reset-view", type: "button", label: "시점 초기화" }),
   ]),
   directLabels: Object.freeze([
-    Object.freeze({ className: "is-e", text: "E: 신호선 → 기준면" }),
-    Object.freeze({ className: "is-h", text: "H: +x 전류 둘레" }),
-    Object.freeze({ className: "is-s", text: "S=E×H → +x" }),
+    Object.freeze({ id: "e", className: "is-e", text: "E: 신호선 → 기준면" }),
+    Object.freeze({ id: "h", className: "is-h", text: "H: +x 전류 둘레" }),
+    Object.freeze({ id: "average-s", className: "is-s", text: "평균 S → +x" }),
   ]),
   legend: Object.freeze([
     Object.freeze({ className: "is-e", text: "전기장 E" }),

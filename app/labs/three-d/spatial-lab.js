@@ -87,8 +87,11 @@ function createDom(container, config) {
   const sceneHost = element(documentRef, "div", "spatial-lab-scene");
   const labels = element(documentRef, "div", "spatial-lab-labels");
   labels.setAttribute("aria-hidden", "true");
+  const directLabels = new Map();
   for (const label of config.directLabels) {
-    labels.append(element(documentRef, "span", label.className, label.text));
+    const node = element(documentRef, "span", label.className, label.text);
+    directLabels.set(label.id ?? label.className, node);
+    labels.append(node);
   }
   stage.append(sceneHost, labels);
   const legend = element(documentRef, "ul", "spatial-lab-legend");
@@ -104,16 +107,28 @@ function createDom(container, config) {
   const caption = element(documentRef, "p", "spatial-lab-caption");
   caption.setAttribute("aria-live", "polite");
   const readout = element(documentRef, "p", "spatial-lab-readout");
-  readout.setAttribute("aria-live", "polite");
+  const safety = config.notice
+    ? element(documentRef, "p", "spatial-lab-safety", config.notice)
+    : null;
   const disclaimer = element(
     documentRef,
     "p",
     "spatial-lab-disclaimer",
     config.disclaimer,
   );
-  root.append(header, controls, stage, legend, readout, caption, disclaimer);
+  root.append(header, controls, stage, legend, readout, caption);
+  if (safety) root.append(safety);
+  root.append(disclaimer);
   container.replaceChildren(root);
-  return { root, controls: controlMap, stage, sceneHost, caption, readout };
+  return {
+    root,
+    controls: controlMap,
+    stage,
+    sceneHost,
+    directLabels,
+    caption,
+    readout,
+  };
 }
 
 export function createSpatialLab(config, dependencies = {}) {
@@ -122,45 +137,36 @@ export function createSpatialLab(config, dependencies = {}) {
   const renderFallback = dependencies.renderFallback ?? renderStaticFallback;
   const loadThree = dependencies.loadThree;
   let epoch = 0;
-  let disposed = true;
-  let root = null;
-  let listeners = [];
-  let shell = null;
-  let controller = null;
-  let fallback = null;
-  let state = config.defaultState();
+  let current = null;
+  let lastState = config.defaultState();
 
-  const cleanupMounted = () => {
-    epoch += 1;
-    disposed = true;
-    for (const [target, type, listener] of listeners.splice(0)) {
+  const cleanupRecord = (record) => {
+    if (!record || record.cleaned) return;
+    record.cleaned = true;
+    for (const [target, type, listener] of record.listeners.splice(0)) {
       target.removeEventListener?.(type, listener);
     }
     try {
-      controller?.dispose?.();
+      record.controller?.dispose?.();
     } catch {
       // A scene-level cleanup failure must not leak the renderer or DOM.
     }
     try {
-      shell?.dispose?.();
+      record.shell?.dispose?.();
     } catch {
       // Continue with fallback and DOM cleanup.
     }
     try {
-      fallback?.dispose?.();
+      record.fallback?.dispose?.();
     } catch {
       // Fallback listeners are isolated from the route lifecycle.
     }
-    controller = null;
-    shell = null;
-    fallback = null;
-    root?.remove?.();
-    root = null;
-  };
-
-  const listen = (target, type, listener) => {
-    target.addEventListener(type, listener);
-    listeners.push([target, type, listener]);
+    record.controller = null;
+    record.shell = null;
+    record.fallback = null;
+    record.root?.remove?.();
+    record.root = null;
+    if (current === record) current = null;
   };
 
   return {
@@ -169,62 +175,80 @@ export function createSpatialLab(config, dependencies = {}) {
     controls: config.controls,
     fallback: config.fallback,
     disclaimer: config.disclaimer,
-    describe(values = state) {
+    describe(values = current?.state ?? lastState) {
       return config.createModel(values).caption;
     },
     async mount(container) {
-      cleanupMounted();
-      state = config.defaultState();
-      disposed = false;
-      const mountEpoch = epoch;
+      cleanupRecord(current);
+      const mountEpoch = ++epoch;
       const dom = createDom(container, config);
-      root = dom.root;
+      const record = {
+        epoch: mountEpoch,
+        cleaned: false,
+        root: dom.root,
+        listeners: [],
+        shell: null,
+        controller: null,
+        fallback: null,
+        state: config.defaultState(),
+      };
+      current = record;
+      lastState = record.state;
+
+      const listen = (target, type, listener) => {
+        target.addEventListener(type, listener);
+        record.listeners.push([target, type, listener]);
+      };
 
       const update = () => {
-        const model = config.createModel(state);
+        const model = config.createModel(record.state);
         for (const definition of config.controls) {
           const control = dom.controls.get(definition.id);
           if (definition.type !== "range") continue;
-          const value = state[definition.stateKey];
+          const value = record.state[definition.stateKey];
           const text = definition.format(value);
           control.output.textContent = text;
           control.input.setAttribute("aria-valuetext", text);
         }
         dom.caption.textContent = model.caption;
         dom.readout.textContent = model.readout;
-        controller?.update?.(model);
+        config.updateDirectLabels?.(dom.directLabels, model);
+        record.controller?.update?.(model);
       };
 
       for (const definition of config.controls) {
         const control = dom.controls.get(definition.id);
         if (definition.type === "range") {
           listen(control.input, "input", (event) => {
-            state[definition.stateKey] = Number(
+            record.state[definition.stateKey] = Number(
               event.currentTarget?.value ?? event.target?.value,
             );
+            lastState = record.state;
             update();
           });
         } else if (definition.type === "checkbox") {
           listen(control.input, "change", (event) => {
-            state[definition.stateKey] = Boolean(
+            record.state[definition.stateKey] = Boolean(
               event.currentTarget?.checked ?? event.target?.checked,
             );
+            lastState = record.state;
             update();
           });
         } else {
           listen(control.input, "click", () => {
             const action = definition.action ?? "reset-view";
             if (action === "reset-view") {
-              shell?.controls?.resetView?.();
+              record.shell?.controls?.resetView?.();
               return;
             }
-            state = config.applyAction(action, state);
+            record.state = config.applyAction(action, record.state);
+            lastState = record.state;
             for (const range of config.controls.filter(({ type }) => type === "range")) {
               const entry = dom.controls.get(range.id);
-              entry.input.value = String(state[range.stateKey]);
+              entry.input.value = String(record.state[range.stateKey]);
             }
             update();
-            shell?.controls?.resetView?.();
+            record.shell?.controls?.resetView?.();
           });
         }
       }
@@ -237,48 +261,57 @@ export function createSpatialLab(config, dependencies = {}) {
           fallback: config.fallback,
           view: config.view,
         });
-        if (disposed || epoch !== mountEpoch) {
+        if (record.cleaned || current !== record || epoch !== mountEpoch) {
           acquiredShell.dispose?.();
           return () => {};
         }
-        shell = acquiredShell;
-        if (shell.kind === "three-d") {
+        record.shell = acquiredShell;
+        if (acquiredShell.kind === "three-d") {
+          const releaseMountedShell = () => {
+            if (record.shell !== acquiredShell) return;
+            acquiredShell.dispose?.();
+            record.shell = null;
+          };
           try {
             const acquiredController = await buildScene(
-              shell,
-              config.createModel(state),
+              acquiredShell,
+              config.createModel(record.state),
               loadThree ? { loadThree } : undefined,
             );
-            if (disposed || epoch !== mountEpoch) {
+            if (record.cleaned || current !== record || epoch !== mountEpoch) {
               acquiredController.dispose?.();
-              shell.dispose?.();
-              shell = null;
+              releaseMountedShell();
               return () => {};
             }
-            controller = acquiredController;
-            controller.update?.(config.createModel(state));
+            record.controller = acquiredController;
+            acquiredController.update?.(config.createModel(record.state));
           } catch {
-            shell.dispose?.();
-            shell = null;
-            if (disposed || epoch !== mountEpoch) return () => {};
-            fallback = renderFallback(dom.sceneHost, config.fallback);
+            releaseMountedShell();
+            if (record.cleaned || current !== record || epoch !== mountEpoch) {
+              return () => {};
+            }
+            record.fallback = renderFallback(dom.sceneHost, config.fallback);
           }
         }
       } catch {
+        if (record.cleaned || current !== record || epoch !== mountEpoch) {
+          return () => {};
+        }
         const acquiredFallback = renderFallback(dom.sceneHost, config.fallback);
-        if (disposed || epoch !== mountEpoch) {
+        if (record.cleaned || current !== record || epoch !== mountEpoch) {
           acquiredFallback.dispose?.();
           return () => {};
         }
-        fallback = acquiredFallback;
+        record.fallback = acquiredFallback;
       }
 
       return () => {
-        if (!disposed && epoch === mountEpoch) cleanupMounted();
+        if (current === record && epoch === mountEpoch) cleanupRecord(record);
       };
     },
     dispose() {
-      cleanupMounted();
+      epoch += 1;
+      cleanupRecord(current);
     },
   };
 }

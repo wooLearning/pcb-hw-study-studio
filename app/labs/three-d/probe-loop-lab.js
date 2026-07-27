@@ -18,6 +18,21 @@ const DEFAULT_STATE = Object.freeze({
   groundLeadLengthMm: 5,
   riseTimeNs: 5,
 });
+const BOARD = Object.freeze({
+  halfLengthMm: 16,
+  halfWidthMm: 11.5,
+});
+const FIXED_CONTACTS = Object.freeze({
+  tip: Object.freeze({
+    role: "probe-tip",
+    positionMm: Object.freeze({ x: -2, y: 1, z: 0 }),
+  }),
+  ground: Object.freeze({
+    role: "ground-contact",
+    positionMm: Object.freeze({ x: 2, y: 1, z: 0 }),
+  }),
+});
+const LEAD_SAMPLES = 97;
 
 function normalizedState(state = {}) {
   const groundLeadLengthMm = Number(
@@ -37,9 +52,68 @@ function normalizedState(state = {}) {
   return { groundLeadLengthMm, riseTimeNs };
 }
 
+function quadraticPoint(start, control, end, progress) {
+  const inverse = 1 - progress;
+  return {
+    x: inverse ** 2 * start.x
+      + 2 * inverse * progress * control.x
+      + progress ** 2 * end.x,
+    y: inverse ** 2 * start.y
+      + 2 * inverse * progress * control.y
+      + progress ** 2 * end.y,
+    z: inverse ** 2 * start.z
+      + 2 * inverse * progress * control.z
+      + progress ** 2 * end.z,
+  };
+}
+
+function leadPathForBulge(bulgeMm) {
+  const start = FIXED_CONTACTS.tip.positionMm;
+  const end = FIXED_CONTACTS.ground.positionMm;
+  const control = {
+    x: (start.x + end.x) / 2,
+    y: start.y + bulgeMm,
+    z: 0,
+  };
+  return Array.from({ length: LEAD_SAMPLES }, (_, index) => (
+    quadraticPoint(start, control, end, index / (LEAD_SAMPLES - 1))
+  ));
+}
+
+function measurePath(points) {
+  let lengthMm = 0;
+  let areaMm2 = 0;
+  const baselineY = FIXED_CONTACTS.tip.positionMm.y;
+  for (let index = 1; index < points.length; index += 1) {
+    const from = points[index - 1];
+    const to = points[index];
+    lengthMm += Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+    areaMm2 += (
+      ((from.y - baselineY) + (to.y - baselineY)) / 2
+    ) * (to.x - from.x);
+  }
+  return { lengthMm, areaMm2: Math.abs(areaMm2) };
+}
+
+function createLeadPath(targetLengthMm) {
+  let lower = 0;
+  let upper = targetLengthMm;
+  for (let iteration = 0; iteration < 64; iteration += 1) {
+    const middle = (lower + upper) / 2;
+    const length = measurePath(leadPathForBulge(middle)).lengthMm;
+    if (length < targetLengthMm) lower = middle;
+    else upper = middle;
+  }
+  const bulgeMm = (lower + upper) / 2;
+  const points = leadPathForBulge(bulgeMm);
+  const measurement = measurePath(points);
+  return { points, bulgeMm, ...measurement };
+}
+
 export function createProbeLoopModel(state = DEFAULT_STATE) {
   const normalized = normalizedState(state);
-  const loopAreaMm2 = normalized.groundLeadLengthMm * 8;
+  const lead = createLeadPath(normalized.groundLeadLengthMm);
+  const loopAreaMm2 = lead.areaMm2;
   const inducedErrorTendency = loopAreaMm2 / normalized.riseTimeNs;
   const shortSpring = normalized.groundLeadLengthMm <= 5;
   return {
@@ -48,23 +122,30 @@ export function createProbeLoopModel(state = DEFAULT_STATE) {
     safety: SAFETY,
     ...normalized,
     preset: shortSpring ? "short-spring" : "flying-lead",
+    board: { ...BOARD },
     contacts: {
-      tip: { role: "probe-tip", positionMm: { x: -5, z: 0 } },
+      tip: {
+        role: FIXED_CONTACTS.tip.role,
+        positionMm: { ...FIXED_CONTACTS.tip.positionMm },
+      },
       ground: {
-        role: "ground-contact",
-        positionMm: { x: 5, z: normalized.groundLeadLengthMm },
+        role: FIXED_CONTACTS.ground.role,
+        positionMm: { ...FIXED_CONTACTS.ground.positionMm },
       },
     },
+    leadPathMm: lead.points,
+    leadPathLengthMm: lead.lengthMm,
+    leadBulgeMm: lead.bulgeMm,
     loopAreaMm2,
     inducedErrorTendency,
     readout: `측정 루프 ${loopAreaMm2.toFixed(0)} mm² · 상대 유도 오차 경향 ${inducedErrorTendency.toFixed(0)}`,
-    caption: `접지 리드 ${normalized.groundLeadLengthMm} mm, 상승시간 ${normalized.riseTimeNs} ns입니다. 루프 면적이 크고 빠른 에지일수록 측정 루프의 유도 오차 경향이 증가합니다. ${SAFETY}`,
+    caption: `접지 리드 ${normalized.groundLeadLengthMm} mm, 상승시간 ${normalized.riseTimeNs} ns입니다. 루프 면적이 크고 빠른 에지일수록 측정 루프의 유도 오차 경향이 증가합니다.`,
   };
 }
 
 function populateProbe({ THREE, groups, model, colors }) {
   addBox(THREE, groups.board, {
-    size: [32, 0.75, 23],
+    size: [model.board.halfLengthMm * 2, 0.75, model.board.halfWidthMm * 2],
     position: [0, 0, 0],
     color: colors.dielectric,
     opacity: 0.58,
@@ -80,13 +161,17 @@ function populateProbe({ THREE, groups, model, colors }) {
     color: colors.plane,
     opacity: 0.7,
   });
-  for (const [x, role] of [[-5, "probe-tip"], [5, "ground-contact"]]) {
+  for (const contact of Object.values(model.contacts)) {
     addCylinder(THREE, groups.contacts, {
       radius: 0.72,
       height: 0.5,
-      position: [x, 1.05, 0],
-      color: role === "probe-tip" ? colors.blue : colors.green,
-      name: role,
+      position: [
+        contact.positionMm.x,
+        contact.positionMm.y,
+        contact.positionMm.z,
+      ],
+      color: contact.role === "probe-tip" ? colors.blue : colors.green,
+      name: contact.role,
     });
   }
   addArrow(THREE, groups.contacts, {
@@ -96,24 +181,43 @@ function populateProbe({ THREE, groups, model, colors }) {
     color: colors.blue,
   });
 
-  const height = 2.8 + model.groundLeadLengthMm * 0.055;
-  const width = 10 + model.groundLeadLengthMm * 0.045;
+  const lead = addLine(
+    THREE,
+    groups.loop,
+    model.leadPathMm.map(({ x, y, z }) => [x, y, z]),
+    colors.red,
+  );
+  lead.name = "probe-ground-lead";
+  lead.userData.pathLengthMm = model.leadPathLengthMm;
   addLine(
     THREE,
     groups.loop,
     [
-      [-5, 1.1, 0],
-      [-5, height, 0],
-      [width, height, 0],
-      [5, 1.1, 0],
-      [-5, 1.1, 0],
+      [
+        model.contacts.ground.positionMm.x,
+        model.contacts.ground.positionMm.y,
+        model.contacts.ground.positionMm.z,
+      ],
+      [
+        model.contacts.tip.positionMm.x,
+        model.contacts.tip.positionMm.y,
+        model.contacts.tip.positionMm.z,
+      ],
     ],
-    colors.red,
-  );
+    colors.plane,
+    { dashed: true },
+  ).name = "probe-loop-board-return";
+  const markerIndex = Math.floor(model.leadPathMm.length / 2);
+  const markerFrom = model.leadPathMm[markerIndex];
+  const markerTo = model.leadPathMm[markerIndex + 1];
   addArrow(THREE, groups.loop, {
-    origin: [-5, height, 0],
-    direction: [1, 0, 0],
-    length: Math.min(width + 3, 12),
+    origin: [markerFrom.x, markerFrom.y, markerFrom.z],
+    direction: [
+      markerTo.x - markerFrom.x,
+      markerTo.y - markerFrom.y,
+      markerTo.z - markerFrom.z,
+    ],
+    length: 1.3,
     color: colors.red,
   });
 }
@@ -152,6 +256,7 @@ const config = Object.freeze({
   view: { position: [30, 22, 38], target: [1, 2, 0], fov: 38, near: 0.1, far: 300 },
   fallback: FALLBACK,
   disclaimer: DISCLAIMER,
+  notice: SAFETY,
   defaultState: () => ({ ...DEFAULT_STATE }),
   createModel: createProbeLoopModel,
   buildScene: buildProbeLoopScene,
