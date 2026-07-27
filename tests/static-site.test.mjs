@@ -192,6 +192,29 @@ test("lesson styles establish the approved long-form reading rhythm", async () =
   assert.doesNotMatch(css, /repeating-linear-gradient/);
 });
 
+test("manifest lesson figures preserve their 16:9 image ratio at every breakpoint", async () => {
+  const css = await readFile(new URL("../styles/lesson.css", import.meta.url), "utf8");
+  const aspectRules = [...css.matchAll(
+    /(\.lesson-figure(?:--manifest)?\s+img)\s*\{[^}]*aspect-ratio:\s*([^;]+);/gs,
+  )].map((match) => ({
+    selector: match[1],
+    ratio: match[2].replace(/\s+/g, " ").trim(),
+    index: match.index,
+  }));
+
+  assert.deepEqual(
+    aspectRules.map(({ selector, ratio }) => ({ selector, ratio })),
+    [
+      { selector: ".lesson-figure img", ratio: "12 / 5" },
+      { selector: ".lesson-figure--manifest img", ratio: "16 / 9" },
+    ],
+  );
+  assert.ok(
+    aspectRules[1].index > aspectRules[0].index,
+    "manifest ratio must win the cascade after the legacy SVG rule",
+  );
+});
+
 test("lesson learning tools use bright grouped surfaces", async () => {
   const css = await readFile(new URL("../styles/lesson.css", import.meta.url), "utf8");
 

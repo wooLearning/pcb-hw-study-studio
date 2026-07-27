@@ -152,6 +152,38 @@ test("visual manifest keys equal the lesson ids with no missing or extra entries
   assert.deepEqual(Object.keys(visualManifest).sort(), [...expectedLessonIds].sort());
 });
 
+test("visual manifest and every attached visual are deeply frozen", () => {
+  assert.equal(Object.isFrozen(visualManifest), true, "manifest map");
+  for (const [lessonId, entries] of Object.entries(visualManifest)) {
+    assert.equal(Object.isFrozen(entries), true, `${lessonId} visual array`);
+    for (const entry of entries) {
+      assert.equal(Object.isFrozen(entry), true, `${lessonId} visual entry`);
+    }
+  }
+  for (const lesson of flattenLessons(course)) {
+    assert.equal(Object.isFrozen(lesson.visuals), true, `${lesson.id} attached visuals`);
+  }
+});
+
+test("strict-mode manifest mutations throw without changing manifest data", async () => {
+  const moduleUrl = new URL("../course/visual-manifest.js", import.meta.url);
+  moduleUrl.searchParams.set("mutation-test", `${process.pid}-${Date.now()}`);
+  const { visualManifest: isolatedManifest } = await import(moduleUrl.href);
+  const snapshot = structuredClone(isolatedManifest);
+  const studyVisuals = isolatedManifest["study-map"];
+
+  assert.throws(() => {
+    isolatedManifest["study-map"] = [];
+  }, TypeError);
+  assert.throws(() => {
+    studyVisuals.push({ kind: "lab", id: "db-scale", alt: "변조된 실험" });
+  }, TypeError);
+  assert.throws(() => {
+    studyVisuals[0].alt = "변조된 대체 설명";
+  }, TypeError);
+  assert.deepEqual(isolatedManifest, snapshot);
+});
+
 test("course attaches a non-empty visual array without mutating source part modules", () => {
   for (const lesson of flattenLessons(course)) {
     assert.ok(Array.isArray(lesson.visuals), `${lesson.id} visuals must be an array`);

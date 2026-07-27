@@ -112,6 +112,10 @@
   background: var(--surface);
 }
 
+.lesson-figure--manifest img {
+  aspect-ratio: 16 / 9;
+}
+
 .inline-figure img {
   display: block;
   width: 100%;

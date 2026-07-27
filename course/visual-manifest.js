@@ -1,4 +1,4 @@
-export const visualManifest = Object.freeze({
+const rawVisualManifest = {
   "study-map": [{
     kind: "diagram",
     src: "assets/diagrams/concept-map.svg",
@@ -348,4 +348,11 @@ export const visualManifest = Object.freeze({
     id: "debug-tree",
     alt: "관측·가설·단일 변수 실험·회귀 검증으로 이어지는 디버깅 실험",
   }],
-});
+};
+
+export const visualManifest = Object.freeze(Object.fromEntries(
+  Object.entries(rawVisualManifest).map(([lessonId, entries]) => [
+    lessonId,
+    Object.freeze(entries.map((entry) => Object.freeze({ ...entry }))),
+  ]),
+));
