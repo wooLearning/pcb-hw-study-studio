@@ -1,10 +1,82 @@
 import { aliasFrequency, capacitorImpedance, dbFromRatio, rcStep, reflectionCoefficient } from "./math.js";
-import { clamp, escapeHtml, formatNumber } from "../utils.js";
+import { escapeHtml, formatNumber } from "../utils.js";
 import { createFieldEnergyLab } from "./three-d/field-energy-lab.js";
 import { createProbeLoopLab } from "./three-d/probe-loop-lab.js";
 import { createReturnPathLab } from "./three-d/return-path-lab.js";
 import { createViaTransitionLab } from "./three-d/via-transition-lab.js";
 import { createChartShell } from "./two-d/chart-shell.js";
+
+const tick = (values, digits = 2) => ({
+  values,
+  format: (value) => formatNumber(value, digits),
+});
+
+const linearAxis = (label, unit, domain, values, digits = 2) => ({
+  label,
+  unit,
+  domain,
+  scale: "linear",
+  ticks: tick(values, digits),
+});
+
+const logAxis = (label, unit, domain, values, digits = 3) => ({
+  label,
+  unit,
+  domain,
+  scale: "log",
+  ticks: tick(values, digits),
+});
+
+function rlcNaturalResponse({ l, c, r }) {
+  const inductance = l * 1e-9;
+  const capacitance = c * 1e-12;
+  const omega0 = 1 / Math.sqrt(inductance * capacitance);
+  const alpha = r / (2 * inductance);
+  const underdamped = omega0 ** 2 - alpha ** 2;
+  const criticalTolerance = omega0 ** 2 * 1e-12;
+  if (underdamped > criticalTolerance) {
+    const omegaD = Math.sqrt(underdamped);
+    return (timeNs) => {
+      const time = timeNs * 1e-9;
+      return Math.exp(-alpha * time)
+        * (Math.cos(omegaD * time) + (alpha / omegaD) * Math.sin(omegaD * time));
+    };
+  }
+  if (Math.abs(underdamped) <= criticalTolerance) {
+    return (timeNs) => {
+      const time = timeNs * 1e-9;
+      return Math.exp(-alpha * time) * (1 + alpha * time);
+    };
+  }
+  const root = Math.sqrt(Math.max(0, alpha ** 2 - omega0 ** 2));
+  const slowPole = -(omega0 ** 2) / (alpha + root);
+  const fastPole = -(alpha + root);
+  const denominator = slowPole - fastPole;
+  const slowCoefficient = -fastPole / denominator;
+  const fastCoefficient = slowPole / denominator;
+  return (timeNs) => {
+    const time = timeNs * 1e-9;
+    return slowCoefficient * Math.exp(slowPole * time)
+      + fastCoefficient * Math.exp(fastPole * time);
+  };
+}
+
+function reflectionBounce({ z0, load }) {
+  const loadGamma = reflectionCoefficient(load, z0);
+  const sourceGamma = reflectionCoefficient(50, z0);
+  return (delayUnits) => {
+    if (delayUnits < 1) return 0;
+    const arrivals = Math.floor((delayUnits - 1) / 2);
+    const loopGain = loadGamma * sourceGamma;
+    let sum = 0;
+    let term = 1;
+    for (let index = 0; index <= arrivals; index += 1) {
+      sum += term;
+      term *= loopGain;
+    }
+    return (1 + loadGamma) * sum;
+  };
+}
 
 const configs = {
   "db-scale": {
@@ -15,8 +87,12 @@ const configs = {
       ["ratio", "단계당 진폭비", 0.1, 4, 0.05, 2, "×"],
       ["stages", "직렬 단계", 1, 6, 1, 2, "단"],
     ],
+    axes: {
+      x: linearAxis("직렬 단계", "단", [0, 6], [0, 1, 2, 3, 4, 5, 6], 0),
+      y: linearAxis("누적 이득", "dB", [-120, 75], [-120, -80, -40, 0, 40, 75], 0),
+    },
     read: ({ ratio, stages }) => [`총 진폭비`, `${formatNumber(ratio ** stages)}×`, `총 이득`, `${formatNumber(dbFromRatio(ratio) * stages, 2)} dB`],
-    plot: ({ ratio }) => (x) => dbFromRatio(0.1 + x * Math.max(0.2, ratio * 1.8)) / 28 + 0.5,
+    plot: ({ ratio, stages }) => (stage) => dbFromRatio(ratio) * Math.min(stage, stages),
   },
   "rc-transient": {
     eyebrow: "RC STEP RESPONSE",
@@ -26,8 +102,15 @@ const configs = {
       ["r", "저항", 1, 100, 1, 10, "kΩ"],
       ["c", "커패시턴스", 1, 1000, 1, 100, "nF"],
     ],
+    axes: {
+      x: linearAxis("시간", "ms", [0, 5], [0, 1, 2, 3, 4, 5], 0),
+      y: linearAxis("최종값 대비 전압", "V/V∞", [0, 1], [0, 0.25, 0.5, 0.75, 1], 2),
+    },
     read: ({ r, c }) => [`시간상수 τ`, `${formatNumber(r * c / 1000)} ms`, `5τ 정착`, `${formatNumber(r * c / 200)} ms`],
-    plot: () => (x) => rcStep(x * 5, 1),
+    plot: ({ r, c }) => {
+      const tauMs = r * c / 1000;
+      return (timeMs) => rcStep(timeMs, tauMs);
+    },
   },
   "rlc-response": {
     eyebrow: "RLC RINGING",
@@ -38,12 +121,16 @@ const configs = {
       ["c", "커패시턴스", 1, 200, 1, 25, "pF"],
       ["r", "감쇠 저항", 0.5, 50, 0.5, 5, "Ω"],
     ],
+    axes: {
+      x: linearAxis("시간", "ns", [0, 20], [0, 5, 10, 15, 20], 0),
+      y: linearAxis("정규화 자연응답", "V/V₀", [-1, 1], [-1, -0.5, 0, 0.5, 1], 1),
+    },
     read: ({ l, c, r }) => {
       const f = 1 / (2 * Math.PI * Math.sqrt(l * 1e-9 * c * 1e-12));
       const q = 2 * Math.PI * f * l * 1e-9 / r;
       return ["공진 주파수", `${formatNumber(f / 1e6)} MHz`, "Q 근사", formatNumber(q)];
     },
-    plot: ({ r }) => (x) => 0.5 + 0.44 * Math.exp(-x * r / 12) * Math.sin(x * 42),
+    plot: rlcNaturalResponse,
   },
   "harmonic-builder": {
     eyebrow: "FOURIER BUILDER",
@@ -53,11 +140,17 @@ const configs = {
       ["harmonics", "홀수 고조파 수", 1, 15, 1, 5, "개"],
       ["amplitude", "진폭", 0.2, 1.5, 0.1, 1, "V"],
     ],
+    axes: {
+      x: linearAxis("기본파 위상", "cycle", [0, 1], [0, 0.25, 0.5, 0.75, 1], 2),
+      y: linearAxis("합성 전압", "V", [-2, 2], [-2, -1, 0, 1, 2], 1),
+    },
     read: ({ harmonics }) => ["최고 차수", `${2 * harmonics - 1}차`, "상대 대역폭", `${2 * harmonics - 1}× f₀`],
-    plot: ({ harmonics }) => (x) => {
+    plot: ({ harmonics, amplitude }) => (cycle) => {
       let y = 0;
-      for (let n = 1; n <= harmonics; n += 1) y += Math.sin(2 * Math.PI * (2 * n - 1) * x) / (2 * n - 1);
-      return 0.5 + y / Math.PI;
+      for (let n = 1; n <= harmonics; n += 1) {
+        y += Math.sin(2 * Math.PI * (2 * n - 1) * cycle) / (2 * n - 1);
+      }
+      return amplitude * (4 / Math.PI) * y;
     },
   },
   "probe-loading": {
@@ -68,13 +161,17 @@ const configs = {
       ["r", "소스 저항", 0.1, 100, 0.1, 10, "kΩ"],
       ["c", "프로브 C", 1, 100, 1, 12, "pF"],
     ],
+    axes: {
+      x: linearAxis("시간", "ns", [0, 500], [0, 100, 200, 300, 400, 500], 0),
+      y: linearAxis("최종값 대비 전압", "V/V∞", [0, 1], [0, 0.25, 0.5, 0.75, 1], 2),
+    },
     read: ({ r, c }) => {
       const tau = r * 1e3 * c * 1e-12;
       return ["-3 dB 대역폭", `${formatNumber(1 / (2 * Math.PI * tau) / 1e6)} MHz`, "10–90% 상승", `${formatNumber(2.2 * tau * 1e9)} ns`];
     },
     plot: ({ r, c }) => {
-      const relative = clamp((r * c) / 500, 0.08, 3);
-      return (x) => rcStep(x * 6, relative);
+      const tauNs = r * c;
+      return (timeNs) => rcStep(timeNs, tauNs);
     },
   },
   "reflection-line": {
@@ -85,14 +182,15 @@ const configs = {
       ["z0", "선로 Z₀", 30, 120, 1, 50, "Ω"],
       ["load", "부하 ZL", 0, 200, 1, 100, "Ω"],
     ],
+    axes: {
+      x: linearAxis("전파 지연", "Td", [0, 6], [0, 1, 2, 3, 4, 5, 6], 0),
+      y: linearAxis("부하 전압", "V/Vᵢ", [0, 2.25], [0, 0.5, 1, 1.5, 2, 2.25], 2),
+    },
     read: ({ z0, load }) => {
       const gamma = reflectionCoefficient(load, z0);
       return ["반사계수 Γ", formatNumber(gamma), "부하 첫 전압", `${formatNumber(1 + gamma)}·Vᵢ`];
     },
-    plot: ({ z0, load }) => {
-      const gamma = reflectionCoefficient(load, z0);
-      return (x) => x < 0.28 ? 0.12 : x < 0.62 ? 0.5 : clamp(0.5 + gamma * 0.28, 0.05, 0.95);
-    },
+    plot: reflectionBounce,
   },
   "crosstalk": {
     eyebrow: "COUPLING WINDOW",
@@ -102,8 +200,17 @@ const configs = {
       ["coupling", "결합률", 0.5, 15, 0.5, 4, "%"],
       ["rise", "공격선 상승시간", 0.2, 10, 0.1, 1, "ns"],
     ],
+    axes: {
+      x: linearAxis("시간", "ns", [0, 20], [0, 5, 10, 15, 20], 0),
+      y: linearAxis("피해 펄스 근사", "a.u.", [0, 80], [0, 20, 40, 60, 80], 0),
+    },
     read: ({ coupling, rise }) => ["피해 펄스 근사", `${formatNumber(coupling / rise, 2)} a.u.`, "우선 조치", coupling > 8 ? "간격·기준면 개선" : "평행 길이 확인"],
-    plot: ({ coupling, rise }) => (x) => 0.5 + (coupling / 35) * Math.exp(-((x - 0.38) ** 2) / (0.002 + rise / 900)),
+    plot: ({ coupling, rise }) => {
+      const peak = coupling / rise;
+      const centerNs = 6;
+      const widthNs = Math.max(0.2, rise);
+      return (timeNs) => peak * Math.exp(-((timeNs - centerNs) ** 2) / (2 * widthNs ** 2));
+    },
   },
   "pdn-target": {
     eyebrow: "TARGET IMPEDANCE",
@@ -113,11 +220,12 @@ const configs = {
       ["current", "전류 스텝", 0.1, 10, 0.1, 2, "A"],
       ["ripple", "허용 리플", 5, 150, 1, 50, "mV"],
     ],
-    read: ({ current, ripple }) => ["목표 임피던스", `${formatNumber(ripple / current)} mΩ`, "1 V 기준 리플", `${formatNumber(ripple / 10)}%`],
-    plot: ({ current, ripple }) => {
-      const target = clamp(ripple / current / 100, 0.08, 0.85);
-      return (x) => target + 0.08 * Math.sin(x * 18) + 0.16 * Math.exp(-((x - 0.65) ** 2) / 0.006);
+    axes: {
+      x: logAxis("주파수", "MHz", [0.01, 1000], [0.01, 0.1, 1, 10, 100, 1000], 2),
+      y: logAxis("목표 임피던스", "mΩ", [0.1, 2000], [0.1, 1, 10, 100, 1000], 1),
     },
+    read: ({ current, ripple }) => ["목표 임피던스", `${formatNumber(ripple / current)} mΩ`, "1 V 기준 리플", `${formatNumber(ripple / 10)}%`],
+    plot: ({ current, ripple }) => () => ripple / current,
   },
   "capacitor-impedance": {
     eyebrow: "REAL CAPACITOR",
@@ -127,15 +235,21 @@ const configs = {
       ["c", "커패시턴스", 10, 1000, 10, 100, "nF"],
       ["esl", "ESL", 0.2, 5, 0.1, 1, "nH"],
     ],
+    axes: {
+      x: logAxis("주파수", "MHz", [0.01, 10000], [0.01, 0.1, 1, 10, 100, 1000, 10000], 2),
+      y: logAxis("|Z|", "Ω", [0.001, 10000], [0.001, 0.01, 0.1, 1, 10, 100, 1000, 10000], 3),
+    },
     read: ({ c, esl }) => {
       const f = 1 / (2 * Math.PI * Math.sqrt(c * 1e-9 * esl * 1e-9));
       const z = capacitorImpedance({ frequency: 100e6, capacitance: c * 1e-9, esr: 0.02, esl: esl * 1e-9 });
       return ["자기공진", `${formatNumber(f / 1e6)} MHz`, "100 MHz |Z|", `${formatNumber(z)} Ω`];
     },
-    plot: ({ c, esl }) => {
-      const center = clamp((Math.log10(c / esl) - 1) / 4, 0.18, 0.78);
-      return (x) => clamp(0.15 + Math.abs(x - center) * 1.35, 0.08, 0.93);
-    },
+    plot: ({ c, esl }) => (frequencyMhz) => capacitorImpedance({
+      frequency: frequencyMhz * 1e6,
+      capacitance: c * 1e-9,
+      esr: 0.02,
+      esl: esl * 1e-9,
+    }),
   },
   "common-mode": {
     eyebrow: "MODE CONVERSION",
@@ -145,8 +259,15 @@ const configs = {
       ["mismatch", "경로 불균형", 0, 20, 0.5, 3, "%"],
       ["differential", "차동 진폭", 0.2, 2, 0.1, 1, "V"],
     ],
+    axes: {
+      x: linearAxis("차동 위상", "cycle", [0, 1], [0, 0.25, 0.5, 0.75, 1], 2),
+      y: linearAxis("공통모드 전압", "mV", [-220, 220], [-200, -100, 0, 100, 200], 0),
+    },
     read: ({ mismatch, differential }) => ["공통모드 근사", `${formatNumber(differential * mismatch / 200 * 1000)} mV`, "대칭도", `${formatNumber(100 - mismatch)}%`],
-    plot: ({ mismatch }) => (x) => 0.5 + (mismatch / 45) * Math.sin(x * Math.PI * 6),
+    plot: ({ mismatch, differential }) => {
+      const commonModeMv = differential * mismatch / 200 * 1000;
+      return (cycle) => commonModeMv * Math.sin(2 * Math.PI * cycle);
+    },
   },
   "aliasing": {
     eyebrow: "SAMPLE FOLDING",
@@ -156,10 +277,15 @@ const configs = {
       ["input", "입력 주파수", 1, 200, 1, 70, "MHz"],
       ["sample", "샘플 주파수", 10, 250, 1, 100, "MS/s"],
     ],
+    axes: {
+      x: linearAxis("관측 시간", "µs", [0, 0.2], [0, 0.05, 0.1, 0.15, 0.2], 2),
+      y: linearAxis("표시 진폭", "V", [-1, 1], [-1, -0.5, 0, 0.5, 1], 1),
+    },
     read: ({ input, sample }) => ["화면 alias", `${formatNumber(aliasFrequency(input, sample))} MHz`, "Nyquist", `${formatNumber(sample / 2)} MHz`],
     plot: ({ input, sample }) => {
       const alias = aliasFrequency(input, sample);
-      return (x) => 0.5 + 0.4 * Math.sin(2 * Math.PI * clamp(alias / 8, 1, 12) * x);
+      if (alias === 0) return () => 0;
+      return (timeUs) => Math.sin(2 * Math.PI * alias * timeUs);
     },
   },
   "debug-tree": {
@@ -170,61 +296,14 @@ const configs = {
       ["evidence", "독립 증거", 1, 6, 1, 2, "개"],
       ["variables", "동시 변경 변수", 1, 5, 1, 1, "개"],
     ],
+    axes: {
+      x: linearAxis("실험 단계", "회", [0, 6], [0, 1, 2, 3, 4, 5, 6], 0),
+      y: linearAxis("남은 가설 공간", "ratio", [0, 1], [0, 0.25, 0.5, 0.75, 1], 2),
+    },
     read: ({ evidence, variables }) => ["가설 분리도", `${formatNumber(evidence / variables, 1)}×`, "권장", variables > 1 ? "한 번에 한 변수" : "회귀 조건까지 기록"],
-    plot: ({ evidence, variables }) => (x) => 0.82 - (evidence / 8) * x + (variables - 1) * 0.035 * Math.sin(x * 30),
+    plot: ({ evidence, variables }) => (step) => Math.exp(-(evidence / variables) * step),
   },
 };
-
-const chartAxes = Object.freeze({
-  "db-scale": {
-    x: { label: "정규화 진폭비 범위", unit: "0–1" },
-    y: { label: "정규화 dB 응답", unit: "0–1" },
-  },
-  "rc-transient": {
-    x: { label: "시간", unit: "0–5τ" },
-    y: { label: "최종값 대비 전압", unit: "V/V∞" },
-  },
-  "rlc-response": {
-    x: { label: "정규화 시간", unit: "0–1" },
-    y: { label: "정규화 진폭", unit: "0–1" },
-  },
-  "harmonic-builder": {
-    x: { label: "기본파 한 주기", unit: "cycle" },
-    y: { label: "정규화 진폭", unit: "0–1" },
-  },
-  "probe-loading": {
-    x: { label: "정규화 시간", unit: "0–1" },
-    y: { label: "최종값 대비 전압", unit: "V/V∞" },
-  },
-  "reflection-line": {
-    x: { label: "정규화 전파 시간", unit: "0–1" },
-    y: { label: "입사파 대비 전압", unit: "V/Vᵢ" },
-  },
-  crosstalk: {
-    x: { label: "정규화 시간", unit: "0–1" },
-    y: { label: "정규화 피해선 응답", unit: "0–1" },
-  },
-  "pdn-target": {
-    x: { label: "정규화 주파수", unit: "0–1" },
-    y: { label: "정규화 임피던스", unit: "0–1" },
-  },
-  "capacitor-impedance": {
-    x: { label: "로그 주파수 위치", unit: "0–1" },
-    y: { label: "정규화 임피던스", unit: "0–1" },
-  },
-  "common-mode": {
-    x: { label: "정규화 위상", unit: "0–1" },
-    y: { label: "정규화 공통모드", unit: "0–1" },
-  },
-  aliasing: {
-    x: { label: "정규화 관측 시간", unit: "0–1" },
-    y: { label: "정규화 진폭", unit: "0–1" },
-  },
-  "debug-tree": {
-    x: { label: "실험 진행", unit: "0–1" },
-    y: { label: "정규화 불확실성", unit: "0–1" },
-  },
-});
 
 const threeDLabFactories = Object.freeze({
   "return-path-3d": createReturnPathLab,
@@ -251,9 +330,17 @@ function normalizeControls(params) {
 }
 
 function normalizeAxes(axes) {
+  const freezeAxis = (axis) => Object.freeze({
+    ...axis,
+    domain: Object.freeze([...axis.domain]),
+    ticks: Object.freeze({
+      ...axis.ticks,
+      values: Object.freeze([...axis.ticks.values]),
+    }),
+  });
   return Object.freeze({
-    x: Object.freeze({ ...axes.x }),
-    y: Object.freeze({ ...axes.y }),
+    x: freezeAxis(axes.x),
+    y: freezeAxis(axes.y),
   });
 }
 
@@ -271,7 +358,8 @@ function describeConfiguredLab(config, values, axes) {
   const settings = controls
     .map(({ id, label, unit }) => `${label} ${values[id]} ${unit}`.trim())
     .join(", ");
-  return `${config.title}. 파란 선은 현재 설정이고 주황 선은 처음의 기준 설정입니다. `
+  return `${config.title}. 파란 선은 실선과 점으로 표시한 현재 설정이고 `
+    + `주황 선은 점선으로 표시한 처음의 기준 설정입니다. `
     + `가로축은 ${axes.x.label} (${axes.x.unit}), 세로축은 ${axes.y.label} (${axes.y.unit})입니다. `
     + `현재 설정: ${settings}. 현재: ${readoutText(config.read(values))} `
     + `기준: ${readoutText(config.read(reference))}`;
@@ -279,8 +367,8 @@ function describeConfiguredLab(config, values, axes) {
 
 function chartSeries(config, values, reference) {
   return [
-    { label: "현재 설정", sample: config.plot(values) },
-    { label: "기준 설정", sample: config.plot(reference) },
+    { label: "현재 설정", role: "primary", sample: config.plot(values) },
+    { label: "기준 설정", role: "comparison", sample: config.plot(reference) },
   ];
 }
 
@@ -306,7 +394,7 @@ function mountConfiguredLab(config, host, id, controlDefinitions, axes) {
     <header><small>${escapeHtml(config.eyebrow)}</small><h2>${escapeHtml(config.title)}</h2><p>${escapeHtml(config.intro)}</p></header>
     <figure class="scope-frame chart-frame">
       <canvas role="img" aria-label="${escapeHtml(config.title)} 비교 그래프" aria-describedby="${escapeHtml(descriptionId)}"></canvas>
-      <figcaption>파란 선은 현재 조절값, 주황 선은 처음의 기준값입니다.</figcaption>
+      <figcaption>파란 실선과 점은 현재 조절값, 주황 점선은 처음의 기준값입니다.</figcaption>
     </figure>
     <div class="lab-readout" aria-live="polite"></div>
     <p class="lab-description" id="${escapeHtml(descriptionId)}"></p>
@@ -376,7 +464,8 @@ export function getLab(id) {
   if (!config) return null;
 
   const controls = normalizeControls(config.params);
-  const axes = normalizeAxes(chartAxes[id]);
+  const axes = normalizeAxes(config.axes);
+  const reference = defaultValues(controls);
   let cleanup = () => {};
   return {
     title: config.title,
@@ -385,6 +474,12 @@ export function getLab(id) {
     axes,
     describe(values) {
       return describeConfiguredLab(config, values, axes);
+    },
+    chart(values) {
+      return {
+        axes,
+        series: chartSeries(config, values, reference),
+      };
     },
     mount(container) {
       const previousCleanup = cleanup;

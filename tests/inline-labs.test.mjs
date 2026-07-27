@@ -56,12 +56,17 @@ function makeConfiguredHost({ context: contextOverride } = {}) {
   const description = { textContent: "" };
   const context = contextOverride === undefined ? {
     setTransform() {},
+    setLineDash() {},
     scale() {},
     clearRect() {},
     fillRect() {},
     beginPath() {},
     moveTo() {},
     lineTo() {},
+    rect() {},
+    clip() {},
+    arc() {},
+    fill() {},
     save() {},
     restore() {},
     translate() {},
@@ -115,8 +120,10 @@ function makeChartHarness({ width = 400, height = 240, context = undefined } = {
   const state = {
     fillRects: [],
     strokes: [],
+    strokeRecords: [],
     texts: [],
     transforms: [],
+    arcs: [],
     observed: [],
     disconnects: 0,
     mediaAdds: 0,
@@ -128,6 +135,8 @@ function makeChartHarness({ width = 400, height = 240, context = undefined } = {
   const drawingContext = context === undefined ? {
     _fillStyle: "",
     _strokeStyle: "",
+    _lineDash: [],
+    _path: [],
     set fillStyle(value) { this._fillStyle = value; },
     get fillStyle() { return this._fillStyle; },
     set strokeStyle(value) { this._strokeStyle = value; },
@@ -136,19 +145,32 @@ function makeChartHarness({ width = 400, height = 240, context = undefined } = {
     set font(_value) {},
     set textAlign(_value) {},
     set textBaseline(_value) {},
+    setLineDash(value) { this._lineDash = [...value]; },
     setTransform(...args) { state.transforms.push(args); },
     clearRect() {},
     fillRect(...args) { state.fillRects.push([this.fillStyle, ...args]); },
-    beginPath() {},
-    moveTo() {},
-    lineTo() {},
-    arc() {},
+    beginPath() { this._path = []; },
+    moveTo(...point) { this._path.push(["M", ...point]); },
+    lineTo(...point) { this._path.push(["L", ...point]); },
+    rect(...args) { this._path.push(["R", ...args]); },
+    clip() {},
+    arc(...args) {
+      this._path.push(["A", ...args]);
+      state.arcs.push(args);
+    },
     fill() {},
     save() {},
     restore() {},
     translate() {},
     rotate() {},
-    stroke() { state.strokes.push(this.strokeStyle); },
+    stroke() {
+      state.strokes.push(this.strokeStyle);
+      state.strokeRecords.push({
+        color: this.strokeStyle,
+        dash: [...this._lineDash],
+        path: this._path.map((item) => [...item]),
+      });
+    },
     fillText(text) { state.texts.push(String(text)); },
   } : context;
   const canvas = {
@@ -232,6 +254,12 @@ test("2d labs expose normalized labelled controls and complete text descriptions
     for (const axis of ["x", "y"]) {
       assert.ok(lab.axes?.[axis]?.label, `${id} ${axis}-axis label`);
       assert.equal(typeof lab.axes[axis].unit, "string", `${id} ${axis}-axis unit`);
+      assert.ok(Array.isArray(lab.axes[axis].domain), `${id} ${axis}-axis domain`);
+      assert.equal(lab.axes[axis].domain.length, 2, `${id} ${axis}-axis bounds`);
+      assert.ok(["linear", "log"].includes(lab.axes[axis].scale), `${id} ${axis}-axis scale`);
+      assert.ok(lab.axes[axis].ticks.values.length >= 2, `${id} ${axis}-axis ticks`);
+      assert.equal(typeof lab.axes[axis].ticks.format, "function", `${id} ${axis}-axis formatter`);
+      assert.doesNotMatch(lab.axes[axis].unit, /^0\s*[–-]\s*1$/, `${id} ${axis}-axis has a real unit`);
     }
     assert.ok(lab.controls.length > 0, `${id} controls`);
     assert.equal(
@@ -267,18 +295,128 @@ test("2d labs expose normalized labelled controls and complete text descriptions
   }
 });
 
+test("every 2d control changes its physical primary series over the declared domain", () => {
+  const physicalX = (axis, position) => {
+    const [minimum, maximum] = axis.domain;
+    return axis.scale === "log"
+      ? Math.exp(Math.log(minimum) + position * (Math.log(maximum) - Math.log(minimum)))
+      : minimum + position * (maximum - minimum);
+  };
+  const positions = [0.13, 0.31, 0.57, 0.83];
+
+  for (const id of labIds.filter((item) => !item.endsWith("-3d"))) {
+    const lab = getLab(id);
+    assert.equal(typeof lab.chart, "function", `${id} chart model`);
+    const defaults = Object.fromEntries(lab.controls.map((control) => [control.id, control.value]));
+    assert.equal(lab.chart(defaults).axes, lab.axes, `${id} shares one axes source`);
+
+    for (const control of lab.controls) {
+      const low = { ...defaults, [control.id]: control.min };
+      const high = { ...defaults, [control.id]: control.max };
+      const lowSeries = lab.chart(low).series.find(({ role }) => role === "primary");
+      const highSeries = lab.chart(high).series.find(({ role }) => role === "primary");
+      const differences = positions.map((position) => {
+        const x = physicalX(lab.axes.x, position);
+        return Math.abs(lowSeries.sample(x) - highSeries.sample(x));
+      });
+      assert.ok(
+        differences.some((difference) => Number.isFinite(difference) && difference > 1e-9),
+        `${id}.${control.id} changes plotted data`,
+      );
+    }
+  }
+});
+
+test("2d model extrema remain finite and inside their declared physical y domains", () => {
+  const valueAt = (axis, position) => {
+    const [minimum, maximum] = axis.domain;
+    return axis.scale === "log"
+      ? Math.exp(Math.log(minimum) + position * (Math.log(maximum) - Math.log(minimum)))
+      : minimum + position * (maximum - minimum);
+  };
+
+  for (const id of labIds.filter((item) => !item.endsWith("-3d"))) {
+    const lab = getLab(id);
+    let corners = [{}];
+    for (const control of lab.controls) {
+      corners = corners.flatMap((values) => [
+        { ...values, [control.id]: control.min },
+        { ...values, [control.id]: control.max },
+      ]);
+    }
+    for (const values of corners) {
+      const primary = lab.chart(values).series.find(({ role }) => role === "primary");
+      for (let index = 0; index <= 200; index += 1) {
+        const y = primary.sample(valueAt(lab.axes.x, index / 200));
+        assert.ok(Number.isFinite(y), `${id} finite series sample`);
+        assert.ok(
+          y >= lab.axes.y.domain[0] - 1e-12 && y <= lab.axes.y.domain[1] + 1e-12,
+          `${id} sample ${y} inside y domain`,
+        );
+      }
+    }
+  }
+});
+
+test("RC physical series preserves equal-time-constant invariance", () => {
+  const lab = getLab("rc-transient");
+  const first = lab.chart({ r: 10, c: 100 }).series.find(({ role }) => role === "primary");
+  const second = lab.chart({ r: 20, c: 50 }).series.find(({ role }) => role === "primary");
+  for (const timeMs of [0, 0.25, 1, 3, 5]) {
+    assert.ok(Math.abs(first.sample(timeMs) - second.sample(timeMs)) < 1e-12);
+  }
+});
+
+test("RLC natural response starts at the charged-capacitor voltage with zero initial slope", () => {
+  const lab = getLab("rlc-response");
+  const response = lab.chart({ l: 10, c: 25, r: 5 }).series.find(({ role }) => role === "primary");
+  const deltaNs = 1e-5;
+  assert.equal(response.sample(0), 1);
+  assert.ok(Math.abs((response.sample(deltaNs) - response.sample(0)) / deltaNs) < 1e-3);
+});
+
+test("alias chart produces exact DC, Nyquist, and folded physical frequencies", () => {
+  const lab = getLab("aliasing");
+  const primary = (values) => lab.chart(values).series.find(({ role }) => role === "primary");
+
+  const dc = primary({ input: 100, sample: 100 });
+  for (const timeUs of [0, 0.013, 0.071, 0.2]) {
+    assert.equal(dc.sample(timeUs), 0);
+  }
+
+  const nyquist = primary({ input: 50, sample: 100 });
+  assert.ok(Math.abs(nyquist.sample(0.005) - 1) < 1e-12);
+  assert.match(lab.describe({ input: 50, sample: 100 }), /50 MHz/);
+
+  const folded = primary({ input: 70, sample: 100 });
+  assert.ok(Math.abs(folded.sample(1 / 120) - 1) < 1e-12);
+  assert.match(lab.describe({ input: 70, sample: 100 }), /30 MHz/);
+});
+
 test("chart shell draws a DPR-aware white plot with axes, ticks, legend, and both series colors", () => {
   const { canvas, environment, state } = makeChartHarness();
   const shell = createChartShell({
     canvas,
     environment,
     axes: {
-      x: { label: "정규화 시간", unit: "τ" },
-      y: { label: "전압", unit: "V" },
+      x: {
+        label: "정규화 시간",
+        unit: "τ",
+        domain: [0, 1],
+        scale: "linear",
+        ticks: { values: [0, 0.5, 1], format: String },
+      },
+      y: {
+        label: "전압",
+        unit: "V",
+        domain: [0, 1],
+        scale: "linear",
+        ticks: { values: [0, 0.5, 1], format: String },
+      },
     },
     series: [
-      { label: "현재 설정", sample: (x) => x },
-      { label: "기준 설정", sample: (x) => 1 - x },
+      { label: "현재 설정", role: "primary", sample: (x) => x },
+      { label: "기준 설정", role: "comparison", sample: (x) => 1 - x },
     ],
   });
 
@@ -303,15 +441,152 @@ test("chart shell draws a DPR-aware white plot with axes, ticks, legend, and bot
   assert.equal(state.mediaRemoves, 1);
 });
 
+test("chart shell maps physical linear and logarithmic domains and formats their real ticks", () => {
+  const { canvas, environment, state } = makeChartHarness();
+  const sampledX = [];
+  const shell = createChartShell({
+    canvas,
+    environment,
+    axes: {
+      x: {
+        label: "주파수",
+        unit: "kHz",
+        domain: [1, 1000],
+        scale: "log",
+        ticks: { values: [1, 10, 100, 1000], format: (value) => `${value}` },
+      },
+      y: {
+        label: "이득",
+        unit: "dB",
+        domain: [-10, 30],
+        scale: "linear",
+        ticks: { values: [-10, 0, 10, 20, 30], format: (value) => `${value}` },
+      },
+    },
+    series: [{
+      label: "현재 설정",
+      role: "primary",
+      sample: (x) => {
+        sampledX.push(x);
+        return 20;
+      },
+    }],
+  });
+
+  assert.equal(sampledX[0], 1);
+  assert.ok(Math.abs(sampledX[160] - 1000) < 1e-9);
+  assert.ok(sampledX.slice(0, 161).some((value) => Math.abs(value - 10) < 0.2), "log sampling crosses a decade");
+  assert.ok(state.texts.includes("주파수 (kHz)"));
+  assert.ok(state.texts.includes("이득 (dB)"));
+  for (const tick of ["-10", "10", "100", "1000", "30"]) {
+    assert.ok(state.texts.includes(tick), `physical tick ${tick}`);
+  }
+
+  const primary = state.strokeRecords.find((record) => record.color === "#0071e3" && record.path.length > 100);
+  const firstPoint = primary.path.find(([command]) => command === "M");
+  const lastPoint = primary.path.findLast(([command]) => command === "L");
+  assert.ok(Math.abs(firstPoint[1] - 56) < 1e-9, "domain minimum maps to plot left");
+  assert.ok(Math.abs(lastPoint[1] - 382) < 1e-9, "domain maximum maps to plot right");
+  assert.ok(Math.abs(firstPoint[2] - 84) < 1e-9, "20 dB maps within the physical -10…30 dB domain");
+
+  shell.dispose();
+});
+
+test("chart shell rejects invalid log domains before acquiring lifecycle resources", () => {
+  const { canvas, environment, state } = makeChartHarness();
+  assert.throws(
+    () => createChartShell({
+      canvas,
+      environment,
+      axes: {
+        x: {
+          label: "주파수",
+          unit: "Hz",
+          domain: [0, 1000],
+          scale: "log",
+          ticks: { values: [1, 10, 100, 1000], format: String },
+        },
+        y: {
+          label: "임피던스",
+          unit: "Ω",
+          domain: [0.01, 100],
+          scale: "log",
+          ticks: { values: [0.01, 1, 100], format: String },
+        },
+      },
+      series: [{ label: "현재", role: "primary", sample: () => 1 }],
+    }),
+    { name: "RangeError", message: "Log axis domain must be positive" },
+  );
+  assert.equal(state.mediaAdds, 0);
+  assert.deepEqual(state.observed, []);
+});
+
+test("comparison is dashed underneath a solid marked primary in plot and legend", () => {
+  const { canvas, environment, state } = makeChartHarness();
+  const axes = {
+    x: {
+      label: "시간",
+      unit: "ns",
+      domain: [0, 10],
+      scale: "linear",
+      ticks: { values: [0, 5, 10], format: String },
+    },
+    y: {
+      label: "전압",
+      unit: "V",
+      domain: [0, 1],
+      scale: "linear",
+      ticks: { values: [0, 0.5, 1], format: String },
+    },
+  };
+  const shell = createChartShell({
+    canvas,
+    environment,
+    axes,
+    series: [
+      { label: "현재 설정", role: "primary", sample: () => 0.5 },
+      { label: "기준 설정", role: "comparison", sample: () => 0.5 },
+    ],
+  });
+
+  const dataStrokes = state.strokeRecords.filter((record) => record.path.length > 100);
+  assert.deepEqual(dataStrokes.map(({ color }) => color), ["#b76e00", "#0071e3"]);
+  assert.ok(dataStrokes[0].dash.length > 0, "comparison curve is dashed");
+  assert.deepEqual(dataStrokes[1].dash, [], "primary curve is solid");
+  assert.ok(state.arcs.length >= 1, "primary curve has a non-color marker");
+
+  const legendStrokes = state.strokeRecords.filter(
+    (record) => record.path.some(([command, , y]) => command === "M" && y === 19),
+  );
+  assert.deepEqual(legendStrokes.map(({ color }) => color), ["#b76e00", "#0071e3"]);
+  assert.ok(legendStrokes[0].dash.length > 0, "comparison legend is dashed");
+  assert.deepEqual(legendStrokes[1].dash, [], "primary legend is solid");
+
+  shell.dispose();
+});
+
 test("chart shell coalesces resize work, honors reduced motion, and isolates instance cleanup", () => {
   const first = makeChartHarness();
   const second = makeChartHarness({ width: 300, height: 180 });
   const config = {
     axes: {
-      x: { label: "시간", unit: "s" },
-      y: { label: "전압", unit: "V" },
+      x: {
+        label: "시간",
+        unit: "s",
+        domain: [0, 1],
+        scale: "linear",
+        ticks: { values: [0, 0.5, 1], format: String },
+      },
+      y: {
+        label: "전압",
+        unit: "V",
+        domain: [0, 1],
+        scale: "linear",
+        ticks: { values: [0, 0.5, 1], format: String },
+      },
     },
-    series: [{ label: "현재 설정", sample: (x) => x }],
+    series: [{ label: "현재 설정", role: "primary", sample: (x) => x }],
   };
   const firstShell = createChartShell({ canvas: first.canvas, environment: first.environment, ...config });
   const secondShell = createChartShell({ canvas: second.canvas, environment: second.environment, ...config });
@@ -319,7 +594,7 @@ test("chart shell coalesces resize work, honors reduced motion, and isolates ins
   first.canvas.clientWidth = 500;
   first.canvas.clientHeight = 260;
   first.state.resize();
-  firstShell.update({ series: [{ label: "현재 설정", sample: (x) => x ** 2 }] });
+  firstShell.update({ series: [{ label: "현재 설정", role: "primary", sample: (x) => x ** 2 }] });
   assert.equal(first.state.frames.size, 1, "resize and update share one animation frame");
   assert.equal(second.state.frames.size, 0, "second instance is independent");
 
@@ -339,6 +614,73 @@ test("chart shell coalesces resize work, honors reduced motion, and isolates ins
 
   secondShell.dispose();
   assert.equal(second.state.disconnects, 1);
+});
+
+test("chart shell initialization transaction releases every acquired resource on failure", async (t) => {
+  const axes = {
+    x: {
+      label: "시간",
+      unit: "ns",
+      domain: [0, 10],
+      scale: "linear",
+      ticks: { values: [0, 5, 10], format: String },
+    },
+    y: {
+      label: "전압",
+      unit: "V",
+      domain: [0, 1],
+      scale: "linear",
+      ticks: { values: [0, 0.5, 1], format: String },
+    },
+  };
+
+  for (const stage of ["media-add", "resize-constructor", "resize-observe", "render"]) {
+    await t.test(stage, () => {
+      const harness = makeChartHarness();
+      if (stage === "media-add") {
+        harness.media.addEventListener = (_type, listener) => {
+          harness.state.mediaAdds += 1;
+          harness.state.mediaListener = listener;
+          throw new Error(stage);
+        };
+      } else if (stage === "resize-constructor") {
+        harness.environment.ResizeObserver = class {
+          constructor() {
+            throw new Error(stage);
+          }
+        };
+      } else if (stage === "resize-observe") {
+        harness.environment.ResizeObserver = class {
+          observe() {
+            throw new Error(stage);
+          }
+          disconnect() {
+            harness.state.disconnects += 1;
+          }
+        };
+      } else {
+        harness.context.fillRect = () => {
+          throw new Error(stage);
+        };
+      }
+
+      assert.throws(
+        () => createChartShell({
+          canvas: harness.canvas,
+          environment: harness.environment,
+          axes,
+          series: [{ label: "현재", role: "primary", sample: (x) => x / 10 }],
+        }),
+        { message: stage },
+      );
+      assert.equal(harness.state.mediaAdds, 1);
+      assert.equal(harness.state.mediaRemoves, 1, `${stage} media listener rollback`);
+      assert.equal(harness.state.frames.size, 0, `${stage} RAF rollback`);
+      if (!["media-add", "resize-constructor"].includes(stage)) {
+        assert.equal(harness.state.disconnects, 1, `${stage} observer rollback`);
+      }
+    });
+  }
 });
 
 test("configured chart controls use unique connected ids, live numeric output, and a canvas-independent description", () => {
@@ -363,6 +705,8 @@ test("configured chart controls use unique connected ids, live numeric output, a
 
   assert.match(first.description.textContent, /파란 선/);
   assert.match(first.description.textContent, /주황 선/);
+  assert.match(first.description.textContent, /실선.*점/);
+  assert.match(first.description.textContent, /점선/);
   assert.match(first.description.textContent, /12\.04 dB/);
   assert.equal(first.inputs[0].attributes.get("aria-valuetext"), "2 ×");
   first.inputs[0].value = "3";
