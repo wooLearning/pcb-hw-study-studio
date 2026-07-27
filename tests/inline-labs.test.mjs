@@ -611,6 +611,52 @@ test("chart shell validates adaptive sampling metadata and enforces its safe cap
   assert.equal(state.mediaAdds, 0);
 });
 
+test("chart shell accepts omitted sampling defaults but rejects non-plain sampling metadata", () => {
+  const axes = {
+    x: {
+      label: "시간",
+      unit: "ns",
+      domain: [0, 1],
+      scale: "linear",
+      ticks: { values: [0, 1], format: String },
+    },
+    y: {
+      label: "전압",
+      unit: "V",
+      domain: [0, 1],
+      scale: "linear",
+      ticks: { values: [0, 1], format: String },
+    },
+  };
+  const defaults = makeChartHarness();
+  const shell = createChartShell({
+    canvas: defaults.canvas,
+    environment: defaults.environment,
+    axes,
+    series: [{ label: "현재", role: "primary", sample: (x) => x }],
+  });
+  shell.dispose();
+
+  for (const invalid of [null, [], 1, "sampling", () => {}]) {
+    const harness = makeChartHarness();
+    assert.throws(
+      () => createChartShell({
+        canvas: harness.canvas,
+        environment: harness.environment,
+        axes,
+        series: [{
+          label: "현재",
+          role: "primary",
+          sample: (x) => x,
+          sampling: invalid,
+        }],
+      }),
+      { name: "TypeError", message: "Chart sampling must be a plain object" },
+    );
+    assert.equal(harness.state.mediaAdds, 0);
+  }
+});
+
 test("narrow logarithmic axes decimate labels without losing aligned endpoint grid lines", () => {
   const axes = {
     x: {

@@ -78,11 +78,22 @@ function validateSeries(series) {
 }
 
 function validateSampling(sampling) {
+  let prototype;
+  try {
+    prototype = sampling === null || typeof sampling !== "object"
+      ? null
+      : Object.getPrototypeOf(sampling);
+  } catch {
+    throw new TypeError("Chart sampling must be a plain object");
+  }
+  if (sampling === null || Array.isArray(sampling) || prototype !== Object.prototype) {
+    throw new TypeError("Chart sampling must be a plain object");
+  }
   const {
     segmentsPerPixel = 1.25,
     minSegments = 64,
     maxSegments = 4096,
-  } = sampling ?? {};
+  } = sampling;
   if (!Number.isFinite(segmentsPerPixel) || segmentsPerPixel <= 0 || segmentsPerPixel > 16) {
     throw new RangeError("Chart sampling segmentsPerPixel must be between 0 and 16");
   }
