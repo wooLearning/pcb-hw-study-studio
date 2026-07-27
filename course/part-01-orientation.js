@@ -39,17 +39,25 @@ const TEK_SCOPES = {
 const paragraph = (text, extra = {}) => ({ kind: "paragraph", text, ...extra });
 const bullets = (items) => ({ kind: "bullets", items });
 const equation = (expression, label) => ({ kind: "equation", expression, label });
+const withVisibleBody = (body, segments) => [
+  paragraph(body),
+  ...segments.filter((segment) =>
+    !(segment.kind === "paragraph" && segment.text === body)),
+];
 const narrative = (body, ...texts) => ({
   body,
-  segments: (texts.length > 0 ? texts : [body]).map((text) => paragraph(text)),
+  segments: withVisibleBody(body, texts.map((text) => paragraph(text))),
 });
 const formulaBlock = ({ body, expression, label, conditions, notes }) => ({
   body,
   conditions,
-  segments: [
+  segments: withVisibleBody(body, [
     equation(expression, label),
+    ...(conditions.length > 0
+      ? [bullets(conditions.map((condition) => `성립 조건 — ${condition}`))]
+      : []),
     ...notes.map((text) => paragraph(text)),
-  ],
+  ]),
 });
 const pcbBlock = (body, items) => ({
   body,
@@ -57,12 +65,12 @@ const pcbBlock = (body, items) => ({
 });
 const measurementBlock = (body, { connection, settings, observation, uncertainty }) => ({
   body,
-  segments: [
+  segments: withVisibleBody(body, [
     paragraph(connection, { measurementRole: "connection" }),
     paragraph(settings, { measurementRole: "settings" }),
     paragraph(observation, { measurementRole: "observation" }),
     paragraph(uncertainty, { measurementRole: "uncertainty" }),
-  ],
+  ]),
 });
 const failureBlock = (body, items) => ({
   body,
@@ -70,11 +78,11 @@ const failureBlock = (body, items) => ({
 });
 const checkpointBlock = (body, { concept, calculation, judgment }) => ({
   body,
-  segments: [
+  segments: withVisibleBody(body, [
     paragraph(`개념 — ${concept}`),
     paragraph(`계산 — ${calculation}`),
     paragraph(`판단 — ${judgment}`),
-  ],
+  ]),
 });
 
 const lessons = [
@@ -280,7 +288,7 @@ const lessons = [
       ],
     }),
     pcb: pcbBlock(
-      "1 mm 트레이스가 저주파에서는 짧은 도선이지만 100 ps 에지에서는 전기적으로 긴 구조가 된다. 절대 길이보다 전파 시간 대비 에지 시간이 중요하다.",
+      "1 cm 트레이스의 편도 지연은 약 59–75 ps이므로 100 ps 에지에서는 t_pd/t_r≈0.59–0.75다. 이는 1/6 선별 기준보다 커 전송선 검토가 필요한 전기적으로 긴 구조다. 저주파에서는 같은 길이를 짧은 도선으로 볼 수 있다.",
       [
         "트레이스 길이를 전파 지연으로 바꾸어 에지 시간과의 비 t_pd/t_r를 먼저 구한다.",
         "기생 인덕턴스 전압 L·di/dt와 허용 전원 바운스를 자릿수 수준으로 비교한다.",
@@ -372,9 +380,9 @@ const lessons = [
     measure: measurementBlock(
       "한 IC의 입력 임계값을 최소/최대 표에서 찾고 시험 조건을 기록한 뒤, 실제 보드 조건과 다른 항목을 표시한다.",
       {
-        connection: "연결: 전류 제한 전원으로 IC를 구동하고 입력은 직렬저항을 거친 조정 가능한 소스에, 출력은 데이터시트와 같은 대표 부하에 연결한다.",
-        settings: "설정: V_CC와 온도를 권장 범위 안에서 정하고 입력을 느리게 스윕하되 DMM/스코프 입력 범위와 로직 임계 이벤트 트리거를 맞춘다.",
-        observation: "관찰: 입력 전압에 따른 출력 전환점, 출력 high/low 레벨과 공급전류를 기록하고 보증 한계 안쪽인지 판정한다.",
+        connection: "연결: 먼저 입력이 Schmitt인지 확인하고 데이터시트의 최대 입력 전이 시간 또는 최소 전이 속도 조건을 찾는다. 그다음 전류 제한 전원으로 IC를 구동하고 입력은 직렬저항을 거친 조정 가능한 소스에, 출력은 데이터시트와 같은 대표 부하에 연결한다.",
+        settings: "설정: Schmitt 입력은 상승·하강 방향을 따로 시험한다. non-Schmitt 입력은 금지된 느린 스윕 대신 안정된 진폭 단계를 주되 각 단계 사이 전이는 데이터시트 한계를 만족시키고, V_CC·온도·부하를 고정한 채 공급전류도 동시에 감시한다.",
+        observation: "관찰: 각 진폭 단계의 출력 high/low 상태와 공급전류를 기록한다. 한 샘플에서 관찰한 전환 전압은 V_IL(max)나 V_IH(min)의 보증값이 아니다. 보증 한계에서는 데이터시트가 약속한 출력 상태가 나오는지를 확인한다.",
         uncertainty: "오차: 입력 소스 정확도, 접지 전압차, 출력 부하 공차, 온도와 샘플 간 편차가 임계값에 미치는 영향을 적고 한 샘플 typical을 보증값으로 확대하지 않는다.",
       },
     ),

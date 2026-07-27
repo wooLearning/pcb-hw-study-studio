@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { access, readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { flattenLessons } from "../app/content-schema.js";
+import { segmentsToText } from "../app/render/segments.js";
 import * as contentAudit from "../scripts/content-audit.mjs";
 import { labIds } from "../app/labs/registry.js";
 import { course } from "../course/manifest.js";
@@ -135,6 +136,13 @@ const isText = (value) => typeof value === "string" && value.trim().length > 0;
 const lessonById = new Map(flattenLessons(course).map((lesson) => [lesson.id, lesson]));
 const { auditCourse } = contentAudit;
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
+
+function visibleBlockText(lessonId, blockType) {
+  const lesson = lessonById.get(lessonId);
+  const block = lesson?.blocks.find(({ type }) => type === blockType);
+  assert.ok(block?.segments, `${lessonId} ${blockType} structured block`);
+  return segmentsToText(block.segments);
+}
 
 function auditFixture() {
   return [{
@@ -520,6 +528,66 @@ test("Part 01-03 meet the content depth contract with zero errors", () => {
   assert.deepEqual(report.errors, []);
   assert.equal(report.parts.length, 3);
   assert.equal(report.parts.reduce((sum, part) => sum + part.lessonCount, 0), 15);
+});
+
+test("Part 01-03 structured blocks preserve legacy bodies and formula conditions visibly", () => {
+  const foundations = flattenLessons(course).filter(({ partNumber }) =>
+    [1, 2, 3].includes(partNumber));
+
+  for (const lesson of foundations) {
+    for (const block of lesson.blocks.filter(({ segments }) => segments !== undefined)) {
+      const visibleText = segmentsToText(block.segments);
+      assert.ok(
+        visibleText.includes(block.body),
+        `${lesson.id} ${block.type} must visibly preserve its legacy body`,
+      );
+      if (block.type === "formula") {
+        for (const condition of block.conditions ?? []) {
+          assert.ok(
+            visibleText.includes(condition),
+            `${lesson.id} formula must visibly preserve condition: ${condition}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("scale intuition uses a physically consistent 100 ps length example", () => {
+  const pcbText = visibleBlockText("scale-intuition", "pcb");
+
+  assert.doesNotMatch(pcbText, /1 mm[^.]*100 ps/);
+  assert.match(pcbText, /1 cm[^.]*100 ps/);
+  assert.match(pcbText, /59[–-]75 ps/);
+  assert.match(pcbText, /t_pd\/t_r[^.]*0\.59[–-]0\.75/);
+});
+
+test("datasheet threshold measurement respects transition-rate conditions and guarantee limits", () => {
+  const measurementText = visibleBlockText("reading-datasheets", "measure");
+
+  assert.match(measurementText, /Schmitt/);
+  assert.match(measurementText, /최대 입력 전이 (시간|속도)/);
+  assert.match(measurementText, /진폭 단계/);
+  assert.match(measurementText, /공급전류/);
+  assert.match(measurementText, /한 샘플[^.]*V_IL\(max\)[^.]*V_IH\(min\)[^.]*보증값이 아니다/);
+});
+
+test("square-wave sine series states its time-origin and shifted-phase convention", () => {
+  const lesson = lessonById.get("fourier-spectrum");
+  const formula = lesson.blocks.find(({ type }) => type === "formula");
+  const conditionText = formula.conditions.join(" ");
+
+  assert.match(conditionText, /시간 원점[^.]*전이/);
+  assert.match(conditionText, /홀대칭/);
+  assert.match(conditionText, /시간 이동[^.]*위상/);
+});
+
+test("cascaded dB insertion loss states the matching and multiple-reflection limit", () => {
+  const pcbText = visibleBlockText("log-db", "pcb");
+
+  assert.match(pcbText, /포트 정합/);
+  assert.match(pcbText, /다중 반사/);
+  assert.match(pcbText, /S-parameter/);
 });
 
 test("content CLI exits zero for completed Part 01-03", () => {

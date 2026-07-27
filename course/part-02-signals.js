@@ -29,17 +29,25 @@ const TEK_PROBES = {
 const paragraph = (text, extra = {}) => ({ kind: "paragraph", text, ...extra });
 const bullets = (items) => ({ kind: "bullets", items });
 const equation = (expression, label) => ({ kind: "equation", expression, label });
+const withVisibleBody = (body, segments) => [
+  paragraph(body),
+  ...segments.filter((segment) =>
+    !(segment.kind === "paragraph" && segment.text === body)),
+];
 const narrative = (body, ...texts) => ({
   body,
-  segments: (texts.length > 0 ? texts : [body]).map((text) => paragraph(text)),
+  segments: withVisibleBody(body, texts.map((text) => paragraph(text))),
 });
 const formulaBlock = ({ body, expression, label, conditions, notes }) => ({
   body,
   conditions,
-  segments: [
+  segments: withVisibleBody(body, [
     equation(expression, label),
+    ...(conditions.length > 0
+      ? [bullets(conditions.map((condition) => `성립 조건 — ${condition}`))]
+      : []),
     ...notes.map((text) => paragraph(text)),
-  ],
+  ]),
 });
 const pcbBlock = (body, items) => ({
   body,
@@ -47,12 +55,12 @@ const pcbBlock = (body, items) => ({
 });
 const measurementBlock = (body, { connection, settings, observation, uncertainty }) => ({
   body,
-  segments: [
+  segments: withVisibleBody(body, [
     paragraph(connection, { measurementRole: "connection" }),
     paragraph(settings, { measurementRole: "settings" }),
     paragraph(observation, { measurementRole: "observation" }),
     paragraph(uncertainty, { measurementRole: "uncertainty" }),
-  ],
+  ]),
 });
 const failureBlock = (body, items) => ({
   body,
@@ -60,11 +68,11 @@ const failureBlock = (body, items) => ({
 });
 const checkpointBlock = (body, { concept, calculation, judgment }) => ({
   body,
-  segments: [
+  segments: withVisibleBody(body, [
     paragraph(`개념 — ${concept}`),
     paragraph(`계산 — ${calculation}`),
     paragraph(`판단 — ${judgment}`),
-  ],
+  ]),
 });
 
 const lessons = [
@@ -115,7 +123,7 @@ const lessons = [
     pcb: pcbBlock(
       "삽입손실, 리턴로스, 전원 노이즈 스펙트럼은 dB로 자주 표시된다. dBV·dBm·dBµV는 기준값이 있는 절대 레벨이므로 단순 dB와 다르다.",
       [
-        "케이블·커넥터·필터의 삽입손실을 같은 주파수와 기준 임피던스에서 더해 채널 예산을 만든다.",
+        "직렬 블록의 삽입손실을 dB로 더하는 계산은 같은 기준 임피던스에서 포트 정합이 충분하거나 다중 반사가 무시될 때 쓴다. 그렇지 않으면 복소 S-parameter를 네트워크 순서대로 연쇄 결합해 계산한다.",
         "수신기 입력 전압을 dBµV로 바꿀 때 측정기의 50 Ω 종단 여부와 실제 high-Z 입력을 구분한다.",
         "S-parameter의 dB 크기만 보지 말고 기준 임피던스, 포트 보정면과 위상 데이터를 함께 보존한다.",
         "전원 리플 스펙트럼은 dBV 또는 V/√Hz처럼 서로 다른 표현을 쓸 수 있으므로 축 단위를 먼저 확인한다.",
@@ -430,7 +438,8 @@ const lessons = [
       label: "양극성 50% 듀티 사각파의 푸리에 급수",
       conditions: [
         "A는 0을 중심으로 한 양극성 사각파의 양의 peak 값이며 신호 레벨은 +A와 -A, peak-to-peak는 2A다.",
-        "듀티가 정확히 50%이고 평균값이 0인 이상 주기파라서 DC와 짝수 고조파가 없다.",
+        "시간 원점을 -A에서 +A로 전이하는 지점에 두고 x(-t)=-x(t)의 홀대칭을 이루며, 듀티가 정확히 50%이고 평균값이 0인 이상 주기파다.",
+        "파형을 시간 이동하면 각 고조파에 주파수에 비례한 위상 항이 생기므로 이 sine-only 표현에는 그 위상 변화를 반영해야 한다.",
         "불연속 에지와 무한 대역폭을 가정한 급수이며 실제 유한 상승시간·지터·비대칭은 고조파 계수를 바꾼다.",
       ],
       notes: [
