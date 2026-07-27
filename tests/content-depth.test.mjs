@@ -595,6 +595,135 @@ test("Part 01-03 import the shared structured lesson DSL without local copies", 
   }
 });
 
+test("Part 04-06 meet the content depth contract with zero errors", () => {
+  const report = auditCourse(course, { partNumbers: [4, 5, 6] });
+
+  assert.deepEqual(report.errors, []);
+  assert.equal(report.parts.length, 3);
+  assert.equal(report.parts.reduce((sum, part) => sum + part.lessonCount, 0), 15);
+});
+
+test("Part 04-06 structured blocks preserve legacy bodies and formula conditions visibly", () => {
+  const dynamicsDevicesFields = flattenLessons(course).filter(({ partNumber }) =>
+    [4, 5, 6].includes(partNumber));
+
+  for (const lesson of dynamicsDevicesFields) {
+    for (const block of lesson.blocks.filter(({ segments }) => segments !== undefined)) {
+      const visibleText = segmentsToText(block.segments);
+      assert.ok(
+        visibleText.includes(block.body),
+        `${lesson.id} ${block.type} must visibly preserve its legacy body`,
+      );
+      if (block.type === "formula") {
+        for (const condition of block.conditions ?? []) {
+          assert.ok(
+            visibleText.includes(condition),
+            `${lesson.id} formula must visibly preserve condition: ${condition}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("Part 04-06 import the shared structured lesson DSL without local copies", async () => {
+  for (const file of [
+    "../course/part-04-dynamics.js",
+    "../course/part-05-devices.js",
+    "../course/part-06-fields.js",
+  ]) {
+    const source = await readFile(new URL(file, import.meta.url), "utf8");
+    assert.match(source, /from "\.\/helpers\.js"/, file);
+    for (const name of [
+      "withVisibleBody",
+      "narrative",
+      "formulaBlock",
+      "pcbBlock",
+      "measurementBlock",
+      "failureBlock",
+      "checkpointBlock",
+    ]) {
+      assert.doesNotMatch(
+        source,
+        new RegExp(String.raw`const ${name}\s*=`),
+        `${file} ${name}`,
+      );
+    }
+    for (const imported of [
+      "narrative",
+      "formulaBlock",
+      "pcbBlock",
+      "measurementBlock",
+      "failureBlock",
+      "checkpointBlock",
+    ]) {
+      assert.match(
+        source,
+        new RegExp(
+          String.raw`import[\s\S]*?\b${imported}\b[\s\S]*?from "\.\/helpers\.js"`,
+        ),
+        `${file} imports ${imported}`,
+      );
+    }
+  }
+});
+
+test("Part 04-06 state the critical model limits used in hardware work", () => {
+  const resonance = [
+    visibleBlockText("rlc-resonance", "principle"),
+    visibleBlockText("rlc-resonance", "formula"),
+  ].join(" ");
+  assert.match(resonance, /비감쇠 고유 각주파수/);
+  assert.match(resonance, /감쇠 고유 각주파수/);
+  assert.match(resonance, /공진 피크/);
+
+  const mosfet = [
+    visibleBlockText("mosfet-switching", "principle"),
+    visibleBlockText("mosfet-switching", "failure"),
+  ].join(" ");
+  assert.match(mosfet, /V_GS\(th\)[^.]*(완전 도통|온 상태 저항)/);
+  assert.match(mosfet, /Miller plateau/);
+
+  const opamp = [
+    visibleBlockText("opamp-feedback", "answer"),
+    visibleBlockText("opamp-feedback", "principle"),
+  ].join(" ");
+  assert.match(opamp, /음귀환/);
+  assert.match(opamp, /선형/);
+  assert.match(opamp, /위상여유/);
+
+  const digital = [
+    visibleBlockText("digital-io", "principle"),
+    visibleBlockText("digital-io", "failure"),
+  ].join(" ");
+  assert.match(digital, /V_IL/);
+  assert.match(digital, /V_IH/);
+  assert.match(digital, /스위칭 임계/);
+  assert.match(digital, /주입 전류/);
+
+  const fieldEnergy = visibleBlockText("energy-flow", "principle");
+  assert.match(fieldEnergy, /S=E×H/);
+  assert.match(fieldEnergy, /순간/);
+  assert.match(fieldEnergy, /평균/);
+
+  const returnPath = [
+    visibleBlockText("return-path", "answer"),
+    visibleBlockText("return-path", "pcb"),
+  ].join(" ");
+  assert.match(returnPath, /최소 임피던스/);
+  assert.match(returnPath, /신호 바로 아래/);
+  assert.match(returnPath, /슬롯|분할면/);
+
+  for (const labId of ["field-energy-3d", "return-path-3d"]) {
+    assert.ok(
+      part06.lessons.flatMap((lesson) =>
+        lesson.blocks.flatMap((block) => block.segments ?? []))
+        .some((segment) => segment.kind === "lab" && segment.id === labId),
+      `${labId} must remain embedded in Part 06`,
+    );
+  }
+});
+
 test("scale intuition uses a physically consistent 100 ps length example", () => {
   const pcbText = visibleBlockText("scale-intuition", "pcb");
 
