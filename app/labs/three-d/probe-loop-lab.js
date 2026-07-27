@@ -33,6 +33,11 @@ const FIXED_CONTACTS = Object.freeze({
   }),
 });
 const LEAD_SAMPLES = 97;
+const DISPLAY_MAPPING = Object.freeze({
+  minBulge: 2.7,
+  maxBulge: 22,
+  saturationRate: 2.2,
+});
 
 function normalizedState(state = {}) {
   const groundLeadLengthMm = Number(
@@ -110,9 +115,44 @@ function createLeadPath(targetLengthMm) {
   return { points, bulgeMm, ...measurement };
 }
 
+function createDisplayGeometry(physicalLead, groundLeadLengthMm) {
+  const normalizedLength = (
+    (groundLeadLengthMm - 5) / (150 - 5)
+  );
+  const saturation = (
+    (1 - Math.exp(-DISPLAY_MAPPING.saturationRate * normalizedLength))
+    / (1 - Math.exp(-DISPLAY_MAPPING.saturationRate))
+  );
+  const displayBulge = DISPLAY_MAPPING.minBulge
+    + (DISPLAY_MAPPING.maxBulge - DISPLAY_MAPPING.minBulge) * saturation;
+  const displayScale = displayBulge / physicalLead.bulgeMm;
+  return {
+    displayMapping: "normalized-saturating-bulge",
+    displayPath: leadPathForBulge(displayBulge),
+    displayBulge,
+    displayScale,
+    displayNotice: `표시 형상 축척: 수직 벌어짐을 물리 모델의 ${(
+      displayScale * 100
+    ).toFixed(0)}%로 정규화했습니다. 길이·루프 면적·오차 수치는 물리 모델 기준입니다.`,
+  };
+}
+
+function formatRelativeErrorTendency(value) {
+  if (value === 0) return "0";
+  if (value > 0 && value < 1) {
+    const rounded = Number(value.toFixed(1));
+    return rounded === 0 ? "<0.1" : rounded.toFixed(1);
+  }
+  return value.toFixed(0);
+}
+
 export function createProbeLoopModel(state = DEFAULT_STATE) {
   const normalized = normalizedState(state);
   const lead = createLeadPath(normalized.groundLeadLengthMm);
+  const display = createDisplayGeometry(
+    lead,
+    normalized.groundLeadLengthMm,
+  );
   const loopAreaMm2 = lead.areaMm2;
   const inducedErrorTendency = loopAreaMm2 / normalized.riseTimeNs;
   const shortSpring = normalized.groundLeadLengthMm <= 5;
@@ -133,13 +173,16 @@ export function createProbeLoopModel(state = DEFAULT_STATE) {
         positionMm: { ...FIXED_CONTACTS.ground.positionMm },
       },
     },
+    physicalPathMm: lead.points,
     leadPathMm: lead.points,
     leadPathLengthMm: lead.lengthMm,
     leadBulgeMm: lead.bulgeMm,
+    physicalLoopAreaMm2: loopAreaMm2,
+    ...display,
     loopAreaMm2,
     inducedErrorTendency,
-    readout: `측정 루프 ${loopAreaMm2.toFixed(0)} mm² · 상대 유도 오차 경향 ${inducedErrorTendency.toFixed(0)}`,
-    caption: `접지 리드 ${normalized.groundLeadLengthMm} mm, 상승시간 ${normalized.riseTimeNs} ns입니다. 루프 면적이 크고 빠른 에지일수록 측정 루프의 유도 오차 경향이 증가합니다.`,
+    readout: `물리 모델 측정 루프 ${loopAreaMm2.toFixed(0)} mm² · 상대 유도 오차 경향 ${formatRelativeErrorTendency(inducedErrorTendency)}`,
+    caption: `접지 리드 ${normalized.groundLeadLengthMm} mm, 상승시간 ${normalized.riseTimeNs} ns입니다. 루프 면적이 크고 빠른 에지일수록 측정 루프의 유도 오차 경향이 증가합니다. ${display.displayNotice}`,
   };
 }
 
@@ -184,11 +227,12 @@ function populateProbe({ THREE, groups, model, colors }) {
   const lead = addLine(
     THREE,
     groups.loop,
-    model.leadPathMm.map(({ x, y, z }) => [x, y, z]),
+    model.displayPath.map(({ x, y, z }) => [x, y, z]),
     colors.red,
   );
   lead.name = "probe-ground-lead";
   lead.userData.pathLengthMm = model.leadPathLengthMm;
+  lead.userData.displayScale = model.displayScale;
   addLine(
     THREE,
     groups.loop,
@@ -207,9 +251,9 @@ function populateProbe({ THREE, groups, model, colors }) {
     colors.plane,
     { dashed: true },
   ).name = "probe-loop-board-return";
-  const markerIndex = Math.floor(model.leadPathMm.length / 2);
-  const markerFrom = model.leadPathMm[markerIndex];
-  const markerTo = model.leadPathMm[markerIndex + 1];
+  const markerIndex = Math.floor(model.displayPath.length / 2);
+  const markerFrom = model.displayPath[markerIndex];
+  const markerTo = model.displayPath[markerIndex + 1];
   addArrow(THREE, groups.loop, {
     origin: [markerFrom.x, markerFrom.y, markerFrom.z],
     direction: [

@@ -139,6 +139,11 @@ export function createSpatialLab(config, dependencies = {}) {
   let epoch = 0;
   let current = null;
   let lastState = config.defaultState();
+  const sceneDescriptionFor = (model) => (
+    typeof config.sceneDescription === "function"
+      ? config.sceneDescription(model)
+      : config.sceneDescription
+  );
 
   const cleanupRecord = (record) => {
     if (!record || record.cleaned) return;
@@ -213,6 +218,7 @@ export function createSpatialLab(config, dependencies = {}) {
         dom.caption.textContent = model.caption;
         dom.readout.textContent = model.readout;
         config.updateDirectLabels?.(dom.directLabels, model);
+        record.shell?.setDescription?.(sceneDescriptionFor(model));
         record.controller?.update?.(model);
       };
 
@@ -257,7 +263,7 @@ export function createSpatialLab(config, dependencies = {}) {
       try {
         const acquiredShell = await createShell(dom.sceneHost, {
           label: config.sceneLabel,
-          description: config.sceneDescription,
+          description: sceneDescriptionFor(config.createModel(record.state)),
           fallback: config.fallback,
           view: config.view,
         });

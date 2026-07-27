@@ -624,8 +624,13 @@ test("animation lifecycle responds deterministically to visibility, intersection
   const resizeObserver = harness.calls.resizeObservers[0];
   const intersectionObserver = harness.calls.intersectionObservers[0];
   const viewport = walk(harness.container).find((node) => node.className === "three-d-viewport");
+  const description = walk(harness.container)
+    .find((node) => node.className === "three-d-description");
 
   assert.equal(shell.kind, "three-d");
+  assert.equal(viewport.getAttribute("aria-describedby"), description.getAttribute("id"));
+  shell.setDescription("상대 위상에 맞춘 동적 장면 설명");
+  assert.equal(description.textContent, "상대 위상에 맞춘 동적 장면 설명");
   assert.equal(harness.pendingFrames.size, 1);
   assert.equal(harness.documentRef.listenerCount("visibilitychange"), 1);
   assert.equal(harness.motionQuery.listenerCount(), 1);
@@ -2248,10 +2253,14 @@ test("field scene exposes E and H direction markers and synchronizes the average
 
   const documentRef = createFakeDocument();
   const container = new FakeNode("div", documentRef);
+  const descriptions = [];
   const lab = createFieldEnergyLab({
-    createShell: async () => ({
+    createShell: async (_host, options) => ({
       kind: "fallback",
       controls: {},
+      setDescription(value) {
+        descriptions.push(value);
+      },
       dispose() {},
     }),
   });
@@ -2260,20 +2269,79 @@ test("field scene exposes E and H direction markers and synchronizes the average
   const phase = nodes().find(
     (node) => node.getAttribute("data-control-id") === "phase",
   );
+  const eLabel = () => nodes().find((node) => node.className === "is-e");
+  const hLabel = () => nodes().find((node) => node.className === "is-h");
   const sLabel = () => nodes().find((node) => node.className === "is-s");
-  assert.equal(sLabel().textContent, "평균 S → +x");
+  assert.match(eLabel().textContent, /^E\(t=0\)/);
+  assert.match(hLabel().textContent, /^H\(t=0\).*정방향/);
+  assert.equal(sLabel().textContent, "평균 ⟨S⟩ → +x (100%)");
   phase.value = "90";
   phase.dispatchEvent({ type: "input", target: phase, currentTarget: phase });
-  assert.equal(sLabel().textContent, "평균 S=0");
+  assert.equal(hLabel().textContent, "H(t=0)=0");
+  assert.equal(sLabel().textContent, "평균 ⟨S⟩=0");
   assert.doesNotMatch(sLabel().textContent, /[+-]x/);
   phase.value = "-90";
   phase.dispatchEvent({ type: "input", target: phase, currentTarget: phase });
-  assert.equal(sLabel().textContent, "평균 S=0");
+  assert.equal(hLabel().textContent, "H(t=0)=0");
+  assert.equal(sLabel().textContent, "평균 ⟨S⟩=0");
   phase.value = "180";
   phase.dispatchEvent({ type: "input", target: phase, currentTarget: phase });
-  assert.equal(sLabel().textContent, "평균 S → -x");
+  assert.match(hLabel().textContent, /^H\(t=0\).*역방향/);
+  assert.equal(sLabel().textContent, "평균 ⟨S⟩ → -x (100%)");
+  assert.ok(descriptions.some((value) => /t=0.*H\(t=0\)=0.*평균.*0/.test(value)));
+  assert.match(descriptions.at(-1), /t=0.*H.*역방향.*평균.*-x/);
   lab.dispose();
   controller.dispose();
+});
+
+test("field phase drives actual t=0 H and average S vectors consistently", async () => {
+  const THREE = await import("../vendor/three.module.min.js");
+  const {
+    buildFieldEnergyScene,
+    createFieldEnergyModel,
+  } = await import("../app/labs/three-d/field-energy-lab.js");
+  const markerDirection = (marker) => (
+    new THREE.Vector3(0, 1, 0).applyQuaternion(marker.quaternion).normalize()
+  );
+  const cases = [
+    { phaseDeg: 0, sign: 1, magnitude: 1 },
+    { phaseDeg: 90, sign: 0, magnitude: 0 },
+    { phaseDeg: 180, sign: -1, magnitude: 1 },
+  ];
+
+  for (const expected of cases) {
+    const model = createFieldEnergyModel({ phaseDeg: expected.phaseDeg });
+    const scene = new THREE.Scene();
+    const shell = { kind: "three-d", scene, renderOnce() {} };
+    const controller = await buildFieldEnergyScene(shell, model, {
+      loadThree: async () => THREE,
+    });
+    const eMarker = scene.getObjectByName("e-direction-marker");
+    const hMarker = scene.getObjectByName("h-direction-marker");
+    const poyntingGroup = scene.getObjectByName("field-energy-poynting");
+    const sArrow = scene.getObjectByName("average-poynting-vector");
+
+    assert.equal(eMarker.userData.instantaneousSign, 1);
+    assert.equal(eMarker.userData.instantaneousMagnitude, 1);
+    assert.equal(hMarker.userData.instantaneousSign, expected.sign);
+    assert.equal(hMarker.userData.instantaneousMagnitude, expected.magnitude);
+    assert.equal(hMarker.visible, expected.sign !== 0);
+    assert.equal(poyntingGroup.visible, expected.sign !== 0);
+    if (expected.sign === 0) {
+      assert.equal(sArrow, undefined);
+    } else {
+      const cross = markerDirection(eMarker).cross(markerDirection(hMarker));
+      const sDirection = markerDirection(sArrow);
+      assert.ok(Math.sign(cross.x) === expected.sign);
+      assert.ok(Math.sign(sDirection.x) === expected.sign);
+      assert.ok(cross.normalize().dot(sDirection) > 0.999);
+      assert.equal(sArrow.userData.relativeMagnitude, expected.magnitude);
+    }
+    assert.equal(model.instantaneous.tSeconds, 0);
+    assert.equal(model.instantaneous.hFactor, expected.sign * expected.magnitude);
+    assert.match(model.sceneDescription, new RegExp(`${expected.phaseDeg}°`));
+    controller.dispose();
+  }
 });
 
 test("via transition model separates signal antipads from reference-connected return via", async () => {
@@ -2375,15 +2443,23 @@ test("probe lead length changes its arc while board contacts remain fixed", asyn
   const long = createProbeLoopModel({ groundLeadLengthMm: 150, riseTimeNs: 5 });
 
   assert.deepEqual(short.contacts, long.contacts);
-  assert.deepEqual(short.leadPathMm[0], short.contacts.tip.positionMm);
-  assert.deepEqual(short.leadPathMm.at(-1), short.contacts.ground.positionMm);
-  assert.deepEqual(long.leadPathMm[0], long.contacts.tip.positionMm);
-  assert.deepEqual(long.leadPathMm.at(-1), long.contacts.ground.positionMm);
+  assert.deepEqual(short.physicalPathMm[0], short.contacts.tip.positionMm);
+  assert.deepEqual(short.physicalPathMm.at(-1), short.contacts.ground.positionMm);
+  assert.deepEqual(long.physicalPathMm[0], long.contacts.tip.positionMm);
+  assert.deepEqual(long.physicalPathMm.at(-1), long.contacts.ground.positionMm);
+  assert.deepEqual(short.displayPath[0], short.contacts.tip.positionMm);
+  assert.deepEqual(short.displayPath.at(-1), short.contacts.ground.positionMm);
+  assert.deepEqual(long.displayPath[0], long.contacts.tip.positionMm);
+  assert.deepEqual(long.displayPath.at(-1), long.contacts.ground.positionMm);
   assert.ok(Math.abs(short.leadPathLengthMm - 5) < 0.02);
   assert.ok(Math.abs(long.leadPathLengthMm - 150) < 0.2);
   assert.ok(long.leadBulgeMm > short.leadBulgeMm);
+  assert.ok(long.displayBulge > short.displayBulge);
   assert.ok(long.loopAreaMm2 > short.loopAreaMm2);
   assert.ok(long.inducedErrorTendency > short.inducedErrorTendency);
+  assert.ok(long.displayScale > 0 && long.displayScale < 1);
+  assert.equal(long.displayMapping, "normalized-saturating-bulge");
+  assert.match(long.displayNotice, /표시 형상 축척.*물리 모델/);
   for (const contact of Object.values(short.contacts)) {
     assert.ok(Math.abs(contact.positionMm.x) <= short.board.halfLengthMm);
     assert.ok(Math.abs(contact.positionMm.z) <= short.board.halfWidthMm);
@@ -2396,8 +2472,8 @@ test("probe lead length changes its arc while board contacts remain fixed", asyn
   });
   const lead = scene.getObjectByName("probe-ground-lead");
   const positions = lead.geometry.getAttribute("position");
-  const first = long.leadPathMm[0];
-  const last = long.leadPathMm.at(-1);
+  const first = long.displayPath[0];
+  const last = long.displayPath.at(-1);
   assert.deepEqual(
     [positions.getX(0), positions.getY(0), positions.getZ(0)],
     [first.x, first.y, first.z],
@@ -2411,6 +2487,55 @@ test("probe lead length changes its arc while board contacts remain fixed", asyn
     [last.x, last.y, last.z],
   );
   controller.dispose();
+});
+
+test("probe display mapping stays framed while physical length and area remain truthful", async () => {
+  const THREE = await import("../vendor/three.module.min.js");
+  const { createProbeLoopModel } = await import(
+    "../app/labs/three-d/probe-loop-lab.js"
+  );
+  const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 300);
+  camera.position.set(30, 22, 38);
+  camera.lookAt(1, 2, 0);
+  camera.updateMatrixWorld();
+  camera.updateProjectionMatrix();
+  const lengths = [5, 50, 100, 150];
+  const models = lengths.map((groundLeadLengthMm) => (
+    createProbeLoopModel({ groundLeadLengthMm, riseTimeNs: 5 })
+  ));
+
+  for (const [index, model] of models.entries()) {
+    assert.ok(Math.abs(model.leadPathLengthMm - lengths[index]) < 0.2);
+    assert.deepEqual(model.displayPath[0], model.contacts.tip.positionMm);
+    assert.deepEqual(model.displayPath.at(-1), model.contacts.ground.positionMm);
+    const projected = [
+      ...model.displayPath,
+      { x: -model.board.halfLengthMm, y: 0, z: -model.board.halfWidthMm },
+      { x: -model.board.halfLengthMm, y: 0, z: model.board.halfWidthMm },
+      { x: model.board.halfLengthMm, y: 0, z: -model.board.halfWidthMm },
+      { x: model.board.halfLengthMm, y: 0, z: model.board.halfWidthMm },
+    ].map(({ x, y, z }) => new THREE.Vector3(x, y, z).project(camera));
+    assert.ok(projected.every(
+      ({ x, y, z }) => Math.abs(x) <= 1 && Math.abs(y) <= 1 && Math.abs(z) <= 1,
+    ));
+    if (index > 0) {
+      assert.ok(model.displayBulge > models[index - 1].displayBulge);
+      assert.ok(model.loopAreaMm2 > models[index - 1].loopAreaMm2);
+    }
+  }
+});
+
+test("probe relative error formatter preserves positive values below one", async () => {
+  const { createProbeLoopModel } = await import(
+    "../app/labs/three-d/probe-loop-lab.js"
+  );
+  const model = createProbeLoopModel({
+    groundLeadLengthMm: 5,
+    riseTimeNs: 20,
+  });
+  assert.ok(model.inducedErrorTendency > 0 && model.inducedErrorTendency < 1);
+  assert.match(model.readout, /상대 유도 오차 경향 0\.2(?:\D|$)/);
+  assert.doesNotMatch(model.readout, /상대 유도 오차 경향 0$/);
 });
 
 test("each new spatial lab is embedded once in the conceptually matching lesson", async () => {

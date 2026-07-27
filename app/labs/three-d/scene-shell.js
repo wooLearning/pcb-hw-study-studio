@@ -522,6 +522,9 @@ function initializeSceneShell({
     camera,
     renderer,
     controls,
+    setDescription(value) {
+      description.textContent = String(value ?? "");
+    },
     setAnimating(next) {
       animating = Boolean(next);
       syncAnimation();

@@ -66,25 +66,42 @@ export function createFieldEnergyModel(state = DEFAULT_STATE) {
     ? "+x"
     : averagePowerFactor < 0 ? "-x" : "zero-average";
   const percent = Math.round(averageMagnitude * 100);
+  const instantReference = "t=0에서 E가 양의 최댓값인 대표 순간";
+  const instantHDescription = averageDirection === "zero-average"
+    ? "H(t=0)=0"
+    : averageDirection === "+x"
+      ? `H(t=0)는 +x 전류 기준 정방향 ${percent}%`
+      : `H(t=0)는 -x 전류 기준 역방향 ${percent}%`;
+  const averageDescription = averageDirection === "zero-average"
+    ? "평균 ⟨S⟩=0"
+    : `평균 ⟨S⟩는 ${averageDirection} 방향 ${percent}%`;
   let caption;
   let readout;
   if (averageDirection === "zero-average") {
-    caption = `상대 위상 ${normalized.phaseDeg}°에서 평균 실전력은 0입니다. 순간 E×H는 0으로 고정되는 것이 아니며 무효 에너지가 소스와 장 사이를 왕복할 수 있습니다.`;
+    caption = `상대 위상 ${normalized.phaseDeg}°에서 평균 실전력은 0입니다. ${instantReference}에는 ${instantHDescription}이고 순간 E×H도 0이지만, 다른 순간에는 무효 에너지가 소스와 장 사이를 왕복할 수 있습니다.`;
     readout = "평균 실전력 0% · 순간 무효 에너지 왕복 가능";
   } else if (averageDirection === "-x") {
-    caption = `상대 위상 ${normalized.phaseDeg}°에서 평균 에너지 흐름은 -x 역방향이며 크기는 동상 기준 ${percent}%입니다. 순간 E×H의 시간 변화는 이 정성적 장면에 포함하지 않습니다.`;
+    caption = `상대 위상 ${normalized.phaseDeg}°에서 평균 에너지 흐름은 -x 역방향이며 크기는 동상 기준 ${percent}%입니다. ${instantReference}에 ${instantHDescription}이므로 보이는 순간 에너지 흐름 E(t=0)×H(t=0)도 -x입니다.`;
     readout = `평균 에너지 흐름 -x · 동상 기준 ${percent}%`;
   } else {
     caption = phaseMagnitude < 5
-      ? "전압과 전류가 동상이면 평균 에너지 흐름은 유전체를 따라 +x 진행 방향으로 실전력을 운반합니다."
-      : `전압–전류 위상차 ${normalized.phaseDeg}°에서 평균 에너지 흐름은 +x이며 크기는 동상 기준 ${percent}%로 감소합니다. 순간 에너지 흐름 E×H와 무효 에너지 왕복은 별도의 시간 함수입니다.`;
+      ? `전압과 전류가 동상이면 평균 에너지 흐름은 유전체를 따라 +x 진행 방향으로 실전력을 운반합니다. ${instantReference}에 E(t=0)와 H(t=0)가 정방향이므로 보이는 E×H도 +x입니다.`
+      : `전압–전류 위상차 ${normalized.phaseDeg}°에서 평균 에너지 흐름은 +x이고 동상 기준 ${percent}%입니다. ${instantReference}에 ${instantHDescription}이므로 보이는 순간 에너지 흐름 E(t=0)×H(t=0)도 +x입니다.`;
     readout = `평균 에너지 흐름 +x · 동상 기준 ${percent}%`;
   }
+  const sceneDescription = `상대 위상 ${normalized.phaseDeg}°. ${instantReference}: E(t=0)는 신호선에서 기준면으로 향하고, ${instantHDescription}입니다. ${averageDescription}입니다.`;
   return {
     modelKind: "정성적 학습 모델",
     disclaimer: DISCLAIMER,
     stack,
     phaseDeg: normalized.phaseDeg,
+    instantaneous: {
+      reference: instantReference,
+      tSeconds: 0,
+      eFactor: 1,
+      hFactor: averagePowerFactor,
+      poyntingFactor: averagePowerFactor,
+    },
     layers: {
       e: Boolean(normalized.showE),
       h: Boolean(normalized.showH),
@@ -109,6 +126,7 @@ export function createFieldEnergyModel(state = DEFAULT_STATE) {
     },
     averagePowerFactor,
     realPowerTendency: averagePowerFactor,
+    sceneDescription,
     readout,
     caption,
   };
@@ -156,6 +174,7 @@ function addDirectionMarker(
   color,
   name,
   userData,
+  instantaneousFactor = 1,
 ) {
   const index = Math.max(0, Math.floor((points.length - 1) * 0.55));
   const from = new THREE.Vector3(...points[index]);
@@ -163,14 +182,24 @@ function addDirectionMarker(
   const direction = to.clone().sub(from);
   const segmentLength = direction.length();
   if (segmentLength === 0) return null;
+  const instantaneousMagnitude = Math.abs(instantaneousFactor);
+  const instantaneousSign = Math.sign(instantaneousFactor);
+  if (instantaneousSign < 0) direction.negate();
   const marker = addArrow(THREE, group, {
     origin: from.toArray(),
     direction: direction.normalize().toArray(),
-    length: Math.max(0.42, Math.min(0.9, segmentLength * 3)),
+    length: Math.max(
+      0.01,
+      Math.min(0.9, segmentLength * 3) * instantaneousMagnitude,
+    ),
     color,
   });
   marker.name = name;
-  Object.assign(marker.userData, userData);
+  marker.visible = instantaneousMagnitude > 0;
+  Object.assign(marker.userData, userData, {
+    instantaneousSign,
+    instantaneousMagnitude,
+  });
   return marker;
 }
 
@@ -192,6 +221,7 @@ function populateFieldEnergy({ THREE, groups, model, colors }) {
       colors.blue,
       "e-direction-marker",
       { from: "signal-trace", to: "reference-plane" },
+      model.instantaneous.eFactor,
     );
   }
   for (const line of model.hField.lines) {
@@ -214,6 +244,7 @@ function populateFieldEnergy({ THREE, groups, model, colors }) {
         currentAxis: "+x",
         sense: "positive-rotation-about-x",
       },
+      model.instantaneous.hFactor,
     );
   }
   const directionX = Math.sign(model.averagePowerFactor);
@@ -283,7 +314,7 @@ const config = Object.freeze({
   title: "E×H와 유전체를 통한 에너지 전달",
   intro: "전압·전류의 위상 관계를 바꾸며 전기장, 자기장, Poynting 벡터의 상대 방향을 함께 봅니다.",
   sceneLabel: "마이크로스트립 E장, H장, Poynting 벡터 3D 보기",
-  sceneDescription: "E는 트레이스에서 기준면으로, H는 +x 전류 둘레로, S는 유전체 속 +x 방향으로 표시됩니다.",
+  sceneDescription: (model) => model.sceneDescription,
   view: { position: [35, 24, 42], target: [0, 1, 0], fov: 36, near: 0.1, far: 400 },
   fallback: FALLBACK,
   disclaimer: DISCLAIMER,
@@ -292,11 +323,24 @@ const config = Object.freeze({
   buildScene: buildFieldEnergyScene,
   applyAction: (_action, state) => ({ ...state }),
   updateDirectLabels(labels, model) {
+    const electric = labels.get("e");
+    const magnetic = labels.get("h");
     const average = labels.get("average-s");
+    const percent = Math.round(model.poynting.averageMagnitude * 100);
+    if (electric) {
+      electric.textContent = "E(t=0): 신호선 → 기준면";
+    }
+    if (magnetic) {
+      magnetic.textContent = model.instantaneous.hFactor === 0
+        ? "H(t=0)=0"
+        : model.instantaneous.hFactor > 0
+          ? `H(t=0): 정방향 (${percent}%)`
+          : `H(t=0): 역방향 (${percent}%)`;
+    }
     if (!average) return;
     average.textContent = model.poynting.direction === "zero-average"
-      ? "평균 S=0"
-      : `평균 S → ${model.poynting.direction}`;
+      ? "평균 ⟨S⟩=0"
+      : `평균 ⟨S⟩ → ${model.poynting.direction} (${percent}%)`;
   },
   controls: Object.freeze([
     Object.freeze({
@@ -316,9 +360,9 @@ const config = Object.freeze({
     Object.freeze({ id: "reset-view", type: "button", label: "시점 초기화" }),
   ]),
   directLabels: Object.freeze([
-    Object.freeze({ id: "e", className: "is-e", text: "E: 신호선 → 기준면" }),
-    Object.freeze({ id: "h", className: "is-h", text: "H: +x 전류 둘레" }),
-    Object.freeze({ id: "average-s", className: "is-s", text: "평균 S → +x" }),
+    Object.freeze({ id: "e", className: "is-e", text: "E(t=0): 신호선 → 기준면" }),
+    Object.freeze({ id: "h", className: "is-h", text: "H(t=0): 정방향 (100%)" }),
+    Object.freeze({ id: "average-s", className: "is-s", text: "평균 ⟨S⟩ → +x (100%)" }),
   ]),
   legend: Object.freeze([
     Object.freeze({ className: "is-e", text: "전기장 E" }),
