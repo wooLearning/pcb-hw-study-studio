@@ -1002,9 +1002,16 @@ test("EMC lessons distinguish mechanisms, boundaries, and formal compliance", ()
 
   const shielding = [
     visibleBlockText("shielding-filtering", "principle"),
+    visibleBlockText("shielding-filtering", "formula"),
     visibleBlockText("shielding-filtering", "pcb"),
     visibleBlockText("shielding-filtering", "failure"),
   ].join(" ");
+  assert.doesNotMatch(shielding, /ideal corner/i);
+  assert.match(shielding, /(무감쇠|undamped)[^.]*(고유|공진)[^.]*(주파수|frequency)/i);
+  assert.match(
+    shielding,
+    /(-3 dB|corner)[^.]*(topology|토폴로지)[^.]*(source\/load|소스\/부하)[^.]*(damping|감쇠)[^.]*(parasitic|기생)/i,
+  );
   assert.match(shielding, /(360°|피그테일|pigtail)[^.]*(주파수|파장|고주파)/i);
   assert.match(shielding, /(필터|feedthrough|피드스루)[^.]*(경계|커넥터)/i);
   assert.match(shielding, /(X|Y)[ -]?커패시터[^.]*(안전|규격|인증)/i);
@@ -1050,11 +1057,15 @@ test("oscilloscope lessons preserve loading, sampling, and floating-measurement 
 
   const fft = [
     visibleBlockText("sampling-fft", "principle"),
+    visibleBlockText("sampling-fft", "formula"),
     visibleBlockText("sampling-fft", "measure"),
     visibleBlockText("sampling-fft", "failure"),
   ].join(" ");
   assert.match(fft, /(sample rate|샘플률|시간축)[^.]*(바꾸|변경)[^.]*(alias|에일리어스)/i);
   assert.match(fft, /Δf\s*=\s*f_s\/N\s*=\s*1\/T/);
+  assert.doesNotMatch(fft, /f_alias\s*=\s*\|f_in[−-]k\s*f_s\|/);
+  assert.match(fft, /f_alias\s*=\s*min_\{k∈ℤ\}\|f_in[−-]k\s*f_s\|/);
+  assert.match(fft, /\[0,\s*f_s\/2\][^.]*(DC)[^.]*(Nyquist)/i);
   assert.match(fft, /(스코프|오실로스코프)[^.]*(FFT)[^.]*(적합성|컴플라이언스|인증)[^.]*(아니|대체|보장)/i);
 
   const uncertainty = [
@@ -1122,6 +1133,16 @@ test("Part 10-12 attach traceable official sources with exact metadata", () => {
   );
   const expectedMetadata = [
     [
+      "https://www.analog.com/en/resources/app-notes/an-1349.html",
+      "Analog Devices AN-1349 — PCB Implementation Guidelines to Minimize Radiated Emissions on the ADM2582E/ADM2587E RS-485/RS-422 Transceivers",
+      "device-specific-manufacturer-application-note",
+    ],
+    [
+      "https://apps.fcc.gov/oetcf/kdb/forms/FTSSearchResultPage.cfm?id=21079&switch=P",
+      "FCC KDB 300643 — Part 15 Intentional and Unintentional Radiator Measurement Procedures",
+      "regulator-measurement-guidance",
+    ],
+    [
       "https://www.ti.com/lit/an/scaa082a/scaa082a.pdf",
       "Texas Instruments SCAA082A — High-Speed Layout Guidelines",
       "manufacturer-application-note",
@@ -1142,13 +1163,18 @@ test("Part 10-12 attach traceable official sources with exact metadata", () => {
       "instrument-vendor-technical-brief",
     ],
     [
+      "https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/imx-processors/225641/1/IMX93HDG.pdf",
+      "NXP — i.MX 93 Hardware Design Guide",
+      "processor-manufacturer-hardware-design-guide",
+    ],
+    [
       "https://www.ti.com/lit/an/slaa530b/slaa530b.pdf",
       "Texas Instruments SLAA530B — MSP430 System-Level ESD Considerations",
       "manufacturer-application-note",
     ],
     [
       "https://www.ti.com/lit/an/slua844b/slua844b.pdf",
-      "Texas Instruments SLUA844B — How to Properly Evaluate Junction Temperature with Thermal Metrics",
+      "Texas Instruments SLUA844B — How to Evaluate Junction Temperature Properly with Thermal Metrics (Rev. B)",
       "manufacturer-application-note",
     ],
   ];

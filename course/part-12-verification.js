@@ -10,7 +10,7 @@ import {
 } from "./helpers.js";
 
 const NXP_IMX93_HDG = {
-  title: "NXP — i.MX 93 Applications Processor Hardware Design Guide",
+  title: "NXP — i.MX 93 Hardware Design Guide",
   url: "https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/imx-processors/225641/1/IMX93HDG.pdf",
   kind: "processor-manufacturer-hardware-design-guide",
 };
@@ -35,7 +35,7 @@ const TI_EOS = {
   kind: "manufacturer-application-note",
 };
 const TI_THERMAL = {
-  title: "Texas Instruments SLUA844B — How to Properly Evaluate Junction Temperature with Thermal Metrics",
+  title: "Texas Instruments SLUA844B — How to Evaluate Junction Temperature Properly with Thermal Metrics (Rev. B)",
   url: "https://www.ti.com/lit/an/slua844b/slua844b.pdf",
   kind: "manufacturer-application-note",
 };

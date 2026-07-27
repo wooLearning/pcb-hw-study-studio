@@ -20,12 +20,12 @@ const ADI_MT095 = {
   kind: "manufacturer-tutorial",
 };
 const ADI_AN1349 = {
-  title: "Analog Devices AN-1349 — PCB Implementation Guidelines to Minimize Radiated Emissions",
+  title: "Analog Devices AN-1349 — PCB Implementation Guidelines to Minimize Radiated Emissions on the ADM2582E/ADM2587E RS-485/RS-422 Transceivers",
   url: "https://www.analog.com/en/resources/app-notes/an-1349.html",
   kind: "device-specific-manufacturer-application-note",
 };
 const FCC_KDB_300643 = {
-  title: "FCC KDB 300643 — Part 15 Intentional and Unintentional Radiators",
+  title: "FCC KDB 300643 — Part 15 Intentional and Unintentional Radiator Measurement Procedures",
   url: "https://apps.fcc.gov/oetcf/kdb/forms/FTSSearchResultPage.cfm?id=21079&switch=P",
   kind: "regulator-measurement-guidance",
 };
@@ -324,12 +324,12 @@ const lessons = [
       "360° shield termination은 high frequency에서 pigtail보다 보통 낮은 transfer impedance를 제공하지만 장착 구조·부식·low-frequency ground-loop 요구가 달라 보편적 절대 규칙은 아니다. 사용 주파수와 return current 경로로 판단한다.",
     ),
     formula: formulaBlock({
-      body: "lumped LC의 ideal corner는 f_0=1/(2π√LC)지만 실제 insertion loss는 source/load impedance, ESR/ESL, mounting L와 common/differential mode에 달려 있다.",
+      body: "lossless lumped LC의 f_0=1/(2π√LC)는 무감쇠 고유·공진 주파수이지 generic filter corner가 아니다. 실제 -3 dB corner는 topology, source/load impedance, damping/ESR와 component parasitic에 달려 있다.",
       expression: "f_0=1/(2π√(LC)),  Z_L=jωL,  Z_C=1/(jωC)",
-      label: "경계 필터의 1차 공진·임피던스",
+      label: "경계 필터 LC의 무감쇠 고유주파수와 임피던스",
       conditions: [
-        "ideal lumped L·C 근사이며 self-resonance, distributed trace, component tolerance와 DC bias를 포함하지 않는다.",
-        "insertion loss는 50 Ω component plot을 실제 high/low impedance source·load에 그대로 적용할 수 없다. mode별 source/load network와 damping을 포함한다.",
+        "f_0 식은 lossless lumped L·C의 natural resonance다. 실제 inductor/capacitor self-resonance, distributed trace, tolerance와 DC bias를 포함하지 않는다.",
+        "actual -3 dB corner와 insertion loss는 filter topology, source/load impedance, ESR/ESL·mounting parasitic과 damping을 포함해 mode별 network에서 구한다.",
         "X/Y capacitor와 line-to-chassis path는 leakage current, hipot/impulse와 safety approval 요구를 만족해야 하며 일반 MLCC로 임의 대체하지 않는다.",
       ],
       notes: [
@@ -368,7 +368,7 @@ const lessons = [
       "부품이 아니라 경계를 통과하는 current를 설계한다.",
       {
         concept: "cable shield, chassis와 circuit reference의 역할을 high-frequency common current 경로로 설명하라.",
-        calculation: "L=100 nH, C=1 nF ideal LC의 f0를 구하고 20 nH mounting inductance가 추가될 때 변화와 실제 삽입손실에 필요한 조건을 적어라.",
+        calculation: "L=100 nH, C=1 nF lossless LC의 무감쇠 f0를 구하고 20 nH mounting inductance가 추가될 때 변화와 실제 -3 dB corner에 필요한 topology·source/load·damping 조건을 적어라.",
         judgment: "10 MHz와 500 MHz에서 pigtail과 360° clamp 선택이 달라질 수 있는 이유를 접속 inductance·구조·접지루프로 판단하라.",
       },
     ),

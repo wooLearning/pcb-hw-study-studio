@@ -350,11 +350,12 @@ const lessons = [
       "scope FFT는 debug에 유용하지만 detector, RBW filter shape, dynamic range, overload, antenna/LISN calibration과 표준 setup을 자동으로 만족하지 않으므로 compliant spectrum measurement가 아니다.",
     ),
     formula: formulaBlock({
-      body: "N samples, sample rate f_s, record duration T=N/f_s이면 bin spacing은 Δf=f_s/N=1/T이고 input tone은 f_alias=|f_in−k f_s|가 Nyquist band에 접힌다.",
-      expression: "Δf=f_s/N=1/T,  f_alias=|f_in−k f_s|",
+      body: "N samples, sample rate f_s, record duration T=N/f_s이면 bin spacing은 Δf=f_s/N=1/T이고 input tone은 f_alias=min_{k∈ℤ}|f_in−k f_s|로 [0, f_s/2]에 접힌다.",
+      expression: "Δf=f_s/N=1/T,  f_alias=min_{k∈ℤ}|f_in−k f_s|",
       label: "FFT bin spacing과 alias 관계",
       conditions: [
         "Δf는 bin center spacing이지 window의 실제 resolution bandwidth와 같지 않다. resolution은 window main lobe, ENBW와 SNR에 의존한다.",
+        "k는 모든 정수 가운데 |f_in−k f_s|가 최소가 되도록 고른다. folded result는 inclusive Nyquist band [0, f_s/2]에 있고 DC와 Nyquist는 경계이며 interior real-signal tone은 음의 주파수 mirror와 짝을 이룬다.",
         "alias 식은 ideal uniform sampling의 frequency mapping이다. analog anti-alias response, aperture jitter와 interleaving spur를 별도로 고려한다.",
         "FFT amplitude는 window coherent gain, one/two-sided scaling, impedance, unit와 acquisition mode를 보정해야 정량 비교할 수 있다.",
       ],
