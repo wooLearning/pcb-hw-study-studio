@@ -57,6 +57,26 @@ test("search indexes objectives, safety guidance, and source titles", () => {
   assert.equal(searchLessons(index, "공식원자료검색어")[0].id, "metadata-search");
 });
 
+test("search indexes the visible source kind independently of its title", () => {
+  const index = buildSearchIndex([{
+    id: "source-kind-search",
+    title: "출처 종류 검색",
+    summary: "일반 요약",
+    tags: [],
+    sources: [{
+      title: "일반 자료명",
+      url: "https://example.com/reference",
+      kind: "manufacturer-kind-only-token",
+    }],
+    blocks: [{ title: "본문", body: "일반 설명" }],
+  }]);
+
+  assert.deepEqual(
+    searchLessons(index, "manufacturer-kind-only-token").map(({ id }) => id),
+    ["source-kind-search"],
+  );
+});
+
 test("study store persists completion, bookmarks and theme", () => {
   const storage = createMemoryStorage();
   const store = createStudyStore(storage);

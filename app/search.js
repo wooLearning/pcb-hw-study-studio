@@ -12,7 +12,7 @@ export function buildSearchIndex(lessons) {
       lesson.summary,
       ...(lesson.learningObjectives ?? []),
       ...(lesson.safety ?? []),
-      ...(lesson.sources ?? []).map((source) => source?.title),
+      ...(lesson.sources ?? []).flatMap((source) => [source?.title, source?.kind]),
       ...(lesson.blocks ?? []).flatMap((block) => [block.title, blockText(block)]),
     ].join(" ")),
   }));
