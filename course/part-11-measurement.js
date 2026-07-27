@@ -1,5 +1,24 @@
 import { conceptLesson, part } from "./helpers.js";
 
+function withProbeLoopLab(lesson) {
+  return {
+    ...lesson,
+    blocks: lesson.blocks.map((block) => block.type === "principle"
+      ? {
+          ...block,
+          segments: [
+            { kind: "paragraph", text: block.body },
+            {
+              kind: "lab",
+              id: "probe-loop-3d",
+              title: "프로브 접지 루프와 유도 오차",
+            },
+          ],
+        }
+      : block),
+  };
+}
+
 const lessons = [
   conceptLesson({
     id: "scope-chain",
@@ -34,7 +53,7 @@ const lessons = [
     failure: "표시 보간으로 부드러운 파형을 실제 정보로 오해하거나, peak detect/segmented memory 설정을 기록하지 않으면 재현성이 없다.",
     checkpoint: "10 ms 동안 발생하는 5 ns 글리치를 잡기 위해 필요한 메모리와 트리거 전략을 대략 설계할 수 있는가?",
   }),
-  conceptLesson({
+  withProbeLoopLab(conceptLesson({
     id: "probe-grounding",
     title: "프로브 접지와 안전",
     summary: "긴 접지 리드의 공진, 스코프 earth 기준, 차동 측정의 한계를 이해한다.",
@@ -50,7 +69,7 @@ const lessons = [
     measure: "같은 노드를 긴 ground lead와 spring ground로 번갈아 측정해 링잉 차이를 보고 프로브 자체 오차를 확인한다.",
     failure: "접지 클립을 비접지 고측 노드에 연결하면 단락·감전·장비 손상이 생길 수 있다. 차동 프로브도 자동으로 절연되는 것은 아니므로 각 입력의 대지 공통모드·과도·주파수별 정격을 확인하고, 접지를 제거해 스코프를 임의로 띄우지 않는다.",
     checkpoint: "측정 전에 스코프 ground가 회로의 어느 점과 전기적으로 연결되는지 경로를 그릴 수 있는가?",
-  }),
+  })),
   conceptLesson({
     id: "sampling-fft",
     title: "트리거·에일리어싱·FFT",

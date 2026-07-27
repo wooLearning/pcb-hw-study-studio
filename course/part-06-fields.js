@@ -19,6 +19,25 @@ function withReturnPathComparison(lesson) {
   };
 }
 
+function withFieldEnergyLab(lesson) {
+  return {
+    ...lesson,
+    blocks: lesson.blocks.map((block) => block.type === "principle"
+      ? {
+          ...block,
+          segments: [
+            { kind: "paragraph", text: block.body },
+            {
+              kind: "lab",
+              id: "field-energy-3d",
+              title: "E×H와 유전체를 통한 에너지 전달",
+            },
+          ],
+        }
+      : block),
+  };
+}
+
 const lessons = [
   conceptLesson({
     id: "electric-field",
@@ -69,7 +88,7 @@ const lessons = [
     failure: "근접장 결합을 ‘안테나 방사’ 하나로 뭉뚱그리면 간격, 기준면, 소스 임피던스 중 무엇을 바꿔야 할지 판단하기 어렵다.",
     checkpoint: "패러데이 법칙과 변위전류가 각각 트랜스포머와 커패시터 동작을 어떻게 설명하는가?",
   }),
-  conceptLesson({
+  withFieldEnergyLab(conceptLesson({
     id: "energy-flow",
     title: "에너지는 어디로 흐르는가",
     summary: "포인팅 벡터로 전력이 도체 내부가 아니라 주변 장을 통해 전달됨을 이해한다.",
@@ -84,7 +103,7 @@ const lessons = [
     measure: "직접 S를 보기 어렵지만 E/H 근접장 스캔, 전압·전류 동시 측정, S-parameter로 에너지 전달과 손실을 간접 확인한다.",
     failure: "신호 트레이스만 최적화하고 귀환면과 유전체 구조를 부차적으로 보면 전송선 임피던스와 EMC의 핵심 경로를 잃는다.",
     checkpoint: "마이크로스트립에서 전력이 주로 어느 공간을 통해 진행하며 기준면이 왜 필수인지 말할 수 있는가?",
-  }),
+  })),
   withReturnPathComparison(conceptLesson({
     id: "return-path",
     title: "귀환 전류는 임피던스를 따른다",

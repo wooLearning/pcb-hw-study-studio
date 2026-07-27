@@ -1,6 +1,9 @@
 import { aliasFrequency, capacitorImpedance, dbFromRatio, rcStep, reflectionCoefficient } from "./math.js";
 import { clamp, escapeHtml, formatNumber } from "../utils.js";
+import { createFieldEnergyLab } from "./three-d/field-energy-lab.js";
+import { createProbeLoopLab } from "./three-d/probe-loop-lab.js";
 import { createReturnPathLab } from "./three-d/return-path-lab.js";
+import { createViaTransitionLab } from "./three-d/via-transition-lab.js";
 
 const configs = {
   "db-scale": {
@@ -173,6 +176,9 @@ const configs = {
 
 const threeDLabFactories = Object.freeze({
   "return-path-3d": createReturnPathLab,
+  "field-energy-3d": createFieldEnergyLab,
+  "via-transition-3d": createViaTransitionLab,
+  "probe-loop-3d": createProbeLoopLab,
 });
 
 export const labIds = Object.freeze([

@@ -57,3 +57,26 @@ test("return path 3d fallback is a substantial 16:9 PNG", async () => {
   assert.ok(height >= 675, `expected height >= 675, received ${height}`);
   assert.ok(Math.abs(width / height - 16 / 9) < 0.03, `${width}×${height} is not 16:9`);
 });
+
+test("the three additional spatial lab fallbacks are substantial readable PNGs", async () => {
+  for (const name of ["field-energy.png", "via-transition.png", "probe-loop.png"]) {
+    const url = new URL(`../assets/lab-fallbacks/${name}`, import.meta.url);
+    const info = await stat(url);
+    const bytes = await readFile(url);
+
+    assert.ok(info.size > 100_000, `${name} should retain readable diagram detail`);
+    assert.deepEqual(
+      [...bytes.subarray(0, 8)],
+      [137, 80, 78, 71, 13, 10, 26, 10],
+      `${name} PNG signature`,
+    );
+    const width = bytes.readUInt32BE(16);
+    const height = bytes.readUInt32BE(20);
+    assert.ok(width >= 1200, `${name} expected width >= 1200, received ${width}`);
+    assert.ok(height >= 675, `${name} expected height >= 675, received ${height}`);
+    assert.ok(
+      Math.abs(width / height - 16 / 9) < 0.03,
+      `${name} ${width}×${height} is not 16:9`,
+    );
+  }
+});

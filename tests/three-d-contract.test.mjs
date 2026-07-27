@@ -2046,3 +2046,372 @@ test("vendored Three return-path scene updates groups and restores the original 
   controller.update(initialModel.continuous);
   assert.equal(current.children.length, 0, "disposed controller must ignore late updates");
 });
+
+test("the curriculum includes four spatial 3d labs with exact local fallbacks", () => {
+  const expected = new Map([
+    ["return-path-3d", "assets/lab-fallbacks/return-path-continuous-vs-split.png"],
+    ["field-energy-3d", "assets/lab-fallbacks/field-energy.png"],
+    ["via-transition-3d", "assets/lab-fallbacks/via-transition.png"],
+    ["probe-loop-3d", "assets/lab-fallbacks/probe-loop.png"],
+  ]);
+
+  for (const [id, fallback] of expected) {
+    const lab = getLab(id);
+    assert.equal(lab.kind, "three-d", id);
+    assert.equal(lab.fallback?.src, fallback, `${id} fallback`);
+    assert.equal(typeof lab.mount, "function", `${id} mount`);
+    assert.equal(typeof lab.dispose, "function", `${id} dispose`);
+    assert.match(lab.disclaimer, /정성적 학습 모델/, `${id} disclaimer`);
+    assert.ok(labIds.includes(id), `${id} registry`);
+  }
+});
+
+test("field energy model keeps E, H, and E cross H physically oriented", async () => {
+  const { createFieldEnergyModel } = await import(
+    "../app/labs/three-d/field-energy-lab.js"
+  );
+  const forward = createFieldEnergyModel({
+    phaseDeg: 0,
+    showE: true,
+    showH: true,
+    showPoynting: true,
+  });
+  const offset = createFieldEnergyModel({
+    phaseDeg: 70,
+    showE: false,
+    showH: true,
+    showPoynting: false,
+  });
+
+  assert.equal(forward.eField.direction.from, "signal-trace");
+  assert.equal(forward.eField.direction.to, "reference-plane");
+  assert.equal(forward.hField.direction.axis, "+x");
+  assert.equal(forward.poynting.direction, "+x");
+  assert.equal(forward.poynting.relationship, "S=E×H");
+  assert.equal(forward.layers.e, true);
+  assert.equal(offset.layers.e, false);
+  assert.equal(offset.layers.poynting, false);
+  assert.ok(forward.realPowerTendency > offset.realPowerTendency);
+  assert.match(forward.caption, /동상.*진행.*실전력/);
+  assert.match(offset.caption, /위상차.*순간.*에너지 흐름/);
+  assert.doesNotMatch(forward.caption, /정량.*해석 결과/);
+  assert.match(forward.disclaimer, /정성적 학습 모델/);
+  assert.match(forward.disclaimer, /정량.*솔버|정량.*해석/);
+});
+
+test("via transition model separates signal antipads from reference-connected return via", async () => {
+  const { createViaTransitionModel } = await import(
+    "../app/labs/three-d/via-transition-lab.js"
+  );
+  const near = createViaTransitionModel({ returnViaDistanceMm: 0.5 });
+  const far = createViaTransitionModel({ returnViaDistanceMm: 12 });
+
+  assert.equal(near.signalVia.connection, "signal-layers-only");
+  assert.equal(near.signalVia.planeConnection, false);
+  assert.ok(near.signalVia.antipads.length >= 2);
+  assert.ok(near.signalVia.antipads.every(({ clearanceMm }) => clearanceMm > 0));
+  assert.equal(near.returnVia.connection, "reference-planes");
+  assert.equal(near.returnVia.planeConnection, true);
+  assert.ok(far.loopAreaTendency > near.loopAreaTendency);
+  assert.ok(far.discontinuityTendency > near.discontinuityTendency);
+  assert.match(far.caption, /12 mm.*리턴 비아.*루프 면적.*불연속/);
+  assert.match(far.disclaimer, /정성적 학습 모델/);
+});
+
+test("probe loop model grows induced-error tendency with lead length and faster edges", async () => {
+  const { createProbeLoopModel } = await import(
+    "../app/labs/three-d/probe-loop-lab.js"
+  );
+  const spring = createProbeLoopModel({ groundLeadLengthMm: 5, riseTimeNs: 5 });
+  const longLead = createProbeLoopModel({ groundLeadLengthMm: 120, riseTimeNs: 5 });
+  const fastEdge = createProbeLoopModel({ groundLeadLengthMm: 120, riseTimeNs: 0.5 });
+
+  assert.equal(spring.contacts.tip.role, "probe-tip");
+  assert.equal(spring.contacts.ground.role, "ground-contact");
+  assert.ok(longLead.loopAreaMm2 > spring.loopAreaMm2);
+  assert.ok(longLead.inducedErrorTendency > spring.inducedErrorTendency);
+  assert.ok(fastEdge.inducedErrorTendency > longLead.inducedErrorTendency);
+  assert.equal(spring.preset, "short-spring");
+  assert.match(fastEdge.caption, /빠른 에지.*유도 오차/);
+  assert.match(fastEdge.safety, /보호접지|대지 공통모드/);
+  assert.doesNotMatch(fastEdge.safety, /접지를 제거|스코프를 띄/);
+});
+
+test("each new spatial lab is embedded once in the conceptually matching lesson", async () => {
+  const { part06 } = await import("../course/part-06-fields.js");
+  const { part07 } = await import("../course/part-07-pcb.js");
+  const { part11 } = await import("../course/part-11-measurement.js");
+  const placements = [
+    [part06, "energy-flow", "field-energy-3d"],
+    [part07, "vias-discontinuities", "via-transition-3d"],
+    [part11, "probe-grounding", "probe-loop-3d"],
+  ];
+
+  for (const [part, lessonId, labId] of placements) {
+    const all = part.lessons.flatMap(
+      (lesson) => lesson.blocks.flatMap((block) => (
+        (block.segments ?? []).map((segment) => ({ lesson, segment }))
+      )),
+    ).filter(({ segment }) => segment.kind === "lab" && segment.id === labId);
+    assert.equal(all.length, 1, labId);
+    assert.equal(all[0].lesson.id, lessonId, labId);
+    assert.ok(all[0].segment.title.length > 5, labId);
+  }
+});
+
+test("new spatial labs expose accessible controls and reset defaults on remount", async () => {
+  const factories = await Promise.all([
+    import("../app/labs/three-d/field-energy-lab.js").then(
+      ({ createFieldEnergyLab }) => createFieldEnergyLab,
+    ),
+    import("../app/labs/three-d/via-transition-lab.js").then(
+      ({ createViaTransitionLab }) => createViaTransitionLab,
+    ),
+    import("../app/labs/three-d/probe-loop-lab.js").then(
+      ({ createProbeLoopLab }) => createProbeLoopLab,
+    ),
+  ]);
+
+  for (const createLab of factories) {
+    const documentRef = createFakeDocument();
+    const container = new FakeNode("div", documentRef);
+    let shellDisposals = 0;
+    const lab = createLab({
+      createShell: async () => ({
+        kind: "fallback",
+        controls: { resetView() {} },
+        dispose() {
+          shellDisposals += 1;
+        },
+      }),
+    });
+    const firstCleanup = await lab.mount(container);
+    const firstNodes = walk(container);
+    const range = firstNodes.find(
+      (node) => node.getAttribute("type") === "range",
+    );
+    const defaultValue = range.value;
+    assert.ok(range.getAttribute("aria-valuetext"));
+    range.value = range.getAttribute("max");
+    range.dispatchEvent({ type: "input", target: range, currentTarget: range });
+    assert.ok(range.getAttribute("aria-valuetext"));
+
+    const secondCleanup = await lab.mount(container);
+    const secondRange = walk(container).find(
+      (node) => node.getAttribute("type") === "range",
+    );
+    assert.equal(secondRange.value, defaultValue);
+    const currentRoot = container.children[0];
+    firstCleanup();
+    assert.strictEqual(container.children[0], currentRoot);
+    secondCleanup();
+    assert.equal(container.children.length, 0);
+    assert.ok(shellDisposals >= 2);
+  }
+});
+
+test("new spatial lab async lifecycle disposes late shells without resurrecting content", async () => {
+  const { createFieldEnergyLab } = await import(
+    "../app/labs/three-d/field-energy-lab.js"
+  );
+  const documentRef = createFakeDocument();
+  const container = new FakeNode("div", documentRef);
+  const pending = [];
+  let disposedShells = 0;
+  let builtScenes = 0;
+  const lab = createFieldEnergyLab({
+    createShell: () => new Promise((resolve) => pending.push(resolve)),
+    buildScene: async () => {
+      builtScenes += 1;
+      return { update() {}, dispose() {} };
+    },
+  });
+
+  const mounting = lab.mount(container);
+  lab.dispose();
+  for (const resolve of pending) {
+    resolve({
+      kind: "three-d",
+      controls: {},
+      renderOnce() {},
+      dispose() {
+        disposedShells += 1;
+      },
+    });
+  }
+  await mounting;
+  assert.equal(disposedShells, 1);
+  assert.equal(builtScenes, 0);
+  assert.equal(container.children.length, 0);
+});
+
+test("new spatial lab scene failures fall back independently across instances", async () => {
+  const { createViaTransitionLab } = await import(
+    "../app/labs/three-d/via-transition-lab.js"
+  );
+  const documentRef = createFakeDocument();
+  const firstContainer = new FakeNode("div", documentRef);
+  const secondContainer = new FakeNode("div", documentRef);
+  let shellCount = 0;
+  let fallbackCount = 0;
+  const createLab = () => createViaTransitionLab({
+    createShell: async () => {
+      shellCount += 1;
+      if (shellCount === 1) throw new Error("first renderer failed");
+      return {
+        kind: "three-d",
+        controls: {},
+        renderOnce() {},
+        dispose() {},
+      };
+    },
+    buildScene: async () => ({ update() {}, dispose() {} }),
+    renderFallback: () => {
+      fallbackCount += 1;
+      return { dispose() {} };
+    },
+  });
+  const first = createLab();
+  const second = createLab();
+
+  await Promise.all([first.mount(firstContainer), second.mount(secondContainer)]);
+  assert.equal(fallbackCount, 1);
+  assert.ok(firstContainer.children.length > 0);
+  assert.ok(secondContainer.children.length > 0);
+  first.dispose();
+  second.dispose();
+});
+
+test("spatial direct labels survive scene-shell and fallback host replacement", async () => {
+  const { createFieldEnergyLab } = await import(
+    "../app/labs/three-d/field-energy-lab.js"
+  );
+  for (const kind of ["three-d", "fallback"]) {
+    const documentRef = createFakeDocument();
+    const container = new FakeNode("div", documentRef);
+    const lab = createFieldEnergyLab({
+      createShell: async (host) => {
+        host.replaceChildren(new FakeNode("div", documentRef));
+        return {
+          kind,
+          controls: {},
+          renderOnce() {},
+          dispose() {},
+        };
+      },
+      buildScene: async () => ({ update() {}, dispose() {} }),
+    });
+    await lab.mount(container);
+    const labels = walk(container).find(
+      (node) => node.className === "spatial-lab-labels",
+    );
+    assert.ok(labels, kind);
+    assert.equal(labels.children.length, 3, kind);
+    lab.dispose();
+  }
+});
+
+test("vendored Three via scene cuts signal antipads instead of drawing a plane short", async () => {
+  const THREE = await import("../vendor/three.module.min.js");
+  const {
+    buildViaTransitionScene,
+    createViaTransitionModel,
+  } = await import("../app/labs/three-d/via-transition-lab.js");
+  const scene = new THREE.Scene();
+  const shell = { kind: "three-d", scene, renderOnce() {} };
+  const controller = await buildViaTransitionScene(
+    shell,
+    createViaTransitionModel({ returnViaDistanceMm: 2 }),
+    { loadThree: async () => THREE },
+  );
+  const antipadPlanes = [];
+  scene.traverse((object) => {
+    if (object.name === "reference-plane-with-signal-antipad") {
+      antipadPlanes.push(object);
+    }
+  });
+
+  assert.equal(antipadPlanes.length, 2);
+  assert.ok(antipadPlanes.every(
+    ({ geometry }) => geometry.type === "ExtrudeGeometry",
+  ));
+  assert.ok(antipadPlanes.every(
+    ({ userData }) => userData.antipadRadiusMm > userData.signalViaRadiusMm,
+  ));
+  assert.ok(antipadPlanes.every(
+    ({ userData }) => userData.signalPlaneConnection === false,
+  ));
+  controller.dispose();
+});
+
+test("vendored Three spatial scenes toggle named groups and restore scene state", async () => {
+  const THREE = await import("../vendor/three.module.min.js");
+  const cases = [
+    {
+      module: "../app/labs/three-d/field-energy-lab.js",
+      builder: "buildFieldEnergyScene",
+      model: "createFieldEnergyModel",
+      root: "field-energy-learning-model",
+      toggle: "field-energy-e-field",
+      initial: { showE: true },
+      next: { showE: false },
+    },
+    {
+      module: "../app/labs/three-d/via-transition-lab.js",
+      builder: "buildViaTransitionScene",
+      model: "createViaTransitionModel",
+      root: "via-transition-learning-model",
+      toggle: "via-transition-return-path",
+      initial: { returnViaDistanceMm: 1 },
+      next: { returnViaDistanceMm: 10 },
+    },
+    {
+      module: "../app/labs/three-d/probe-loop-lab.js",
+      builder: "buildProbeLoopScene",
+      model: "createProbeLoopModel",
+      root: "probe-loop-learning-model",
+      toggle: "probe-loop-measurement-loop",
+      initial: { groundLeadLengthMm: 5, riseTimeNs: 5 },
+      next: { groundLeadLengthMm: 100, riseTimeNs: 0.5 },
+    },
+  ];
+
+  for (const item of cases) {
+    const module = await import(item.module);
+    const scene = new THREE.Scene();
+    const sentinel = new THREE.Group();
+    scene.background = new THREE.Color(0x123456);
+    const originalBackground = scene.background;
+    scene.add(sentinel);
+    const shell = { kind: "three-d", scene, renderOnce() {} };
+    const controller = await module[item.builder](
+      shell,
+      module[item.model](item.initial),
+      { loadThree: async () => THREE },
+    );
+    const root = scene.getObjectByName(item.root);
+    const toggle = scene.getObjectByName(item.toggle);
+    assert.ok(root, item.root);
+    assert.ok(toggle, item.toggle);
+    const oldChildren = [...toggle.children];
+    controller.update(module[item.model](item.next));
+    assert.ok(oldChildren.every((child) => child.parent === null), item.root);
+    assert.ok(toggle.children.length > 0, item.root);
+    controller.dispose();
+    assert.deepEqual(scene.children, [sentinel], item.root);
+    assert.strictEqual(scene.background, originalBackground, item.root);
+    controller.update(module[item.model](item.initial));
+    assert.equal(root.children.length, 0, item.root);
+  }
+});
+
+test("new spatial lab styling keeps controls touch sized and honors reduced motion", async () => {
+  const css = await readFile(new URL("../styles/three-d.css", import.meta.url), "utf8");
+  assert.match(css, /\.spatial-lab-control[\s\S]*min-height:\s*44px/);
+  assert.match(css, /\.spatial-lab-reset[\s\S]*min-height:\s*44px/);
+  assert.match(css, /\.spatial-lab-controls[\s\S]*:focus-visible/);
+  assert.match(
+    css,
+    /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.spatial-lab/,
+  );
+});

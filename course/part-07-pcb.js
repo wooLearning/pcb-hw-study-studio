@@ -1,5 +1,24 @@
 import { conceptLesson, part } from "./helpers.js";
 
+function withViaTransitionLab(lesson) {
+  return {
+    ...lesson,
+    blocks: lesson.blocks.map((block) => block.type === "principle"
+      ? {
+          ...block,
+          segments: [
+            { kind: "paragraph", text: block.body },
+            {
+              kind: "lab",
+              id: "via-transition-3d",
+              title: "신호 비아와 리턴 비아의 층 전환",
+            },
+          ],
+        }
+      : block),
+  };
+}
+
 const lessons = [
   conceptLesson({
     id: "pcb-materials",
@@ -34,7 +53,7 @@ const lessons = [
     failure: "층 수만 정한 뒤 배선을 시작하고 나중에 스택업을 맞추면 선폭·비아·평면 분할이 모두 재작업 대상이 된다.",
     checkpoint: "6층 보드에 고속 신호, 전원, GND를 배치할 때 각 신호층의 기준면을 명시할 수 있는가?",
   }),
-  conceptLesson({
+  withViaTransitionLab(conceptLesson({
     id: "vias-discontinuities",
     title: "비아와 불연속",
     summary: "비아의 기생 L/C, 리턴 전환, 스텁과 안티패드가 신호·전원에 미치는 영향을 본다.",
@@ -50,7 +69,7 @@ const lessons = [
     measure: "TDR에서 비아 구간의 임피던스 봉우리·골과 지속시간을 보고, VNA 삽입손실의 공진 노치를 확인한다.",
     failure: "신호 비아만 최적화하고 기준면 전환을 무시하거나, 너무 작은 안티패드로 제조 여유를 잃으면 다른 문제가 생긴다.",
     checkpoint: "L1→L8 관통비아가 L1→L3 신호에 쓰일 때 남는 스텁과 완화 방법을 설명할 수 있는가?",
-  }),
+  })),
   conceptLesson({
     id: "placement-routing",
     title: "배치는 전류 경로의 설계다",
