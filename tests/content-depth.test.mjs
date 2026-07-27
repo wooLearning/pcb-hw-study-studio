@@ -713,6 +713,10 @@ test("Part 04-06 state the critical model limits used in hardware work", () => {
   assert.match(returnPath, /최소 임피던스/);
   assert.match(returnPath, /신호 바로 아래/);
   assert.match(returnPath, /슬롯|분할면/);
+  assert.match(returnPath, /전자기 에너지[^.]*부하[^.]*(열|일)/);
+  assert.match(returnPath, /전류와 전하[^.]*닫힌 귀환 경로[^.]*소스/);
+  assert.match(returnPath, /(반사|무효|reactive)[^.]*에너지[^.]*소스/);
+  assert.doesNotMatch(returnPath, /전하·에너지[^.]*소스에 돌아/);
 
   for (const labId of ["field-energy-3d", "return-path-3d"]) {
     assert.ok(
