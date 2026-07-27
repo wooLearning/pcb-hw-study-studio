@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { renderSegments, segmentsToText } from "../app/render/segments.js";
 import { renderBlock } from "../app/render/blocks.js";
-import { block } from "../course/helpers.js";
+import { block, conceptLesson, lesson } from "../course/helpers.js";
 
 test("renderSegments mixes narrative, bullets, and equations", () => {
   const html = renderSegments([
@@ -161,4 +161,75 @@ test("block helper passes segments through without changing legacy calls", () =>
     title: "답",
     body: "null extra",
   });
+});
+
+test("block helper accepts structured content without losing formula metadata", () => {
+  const segments = [
+    { kind: "paragraph", text: "조건과 변수 정의를 화면에 함께 보인다." },
+  ];
+
+  assert.deepEqual(block("formula", "수식", {
+    body: "V = IR",
+    segments,
+    conditions: ["저항이 선형 동작 영역에 있다."],
+    exemptReason: "구조 전달 검증용 표본",
+  }), {
+    type: "formula",
+    title: "수식",
+    body: "V = IR",
+    segments,
+    conditions: ["저항이 선형 동작 영역에 있다."],
+    exemptReason: "구조 전달 검증용 표본",
+  });
+});
+
+test("lesson helpers pass learning metadata and optional safety through", () => {
+  const metadata = {
+    duration: 25,
+    tags: ["회로"],
+    lab: "helper-lab",
+    diagram: "assets/helper.svg",
+    learningObjectives: ["전압을 정의한다.", "전력을 계산한다.", "측정 결과를 판단한다."],
+    sources: [{
+      title: "공식 강의",
+      url: "https://example.com/official",
+      kind: "course",
+    }],
+    safety: ["전류 모드 리드를 전압원 양단에 연결하지 않는다."],
+  };
+  const direct = lesson("direct", "직접 Lesson", "메타데이터 전달", [], metadata);
+
+  assert.deepEqual(direct.learningObjectives, metadata.learningObjectives);
+  assert.deepEqual(direct.sources, metadata.sources);
+  assert.deepEqual(direct.safety, metadata.safety);
+
+  const generated = conceptLesson({
+    id: "generated",
+    title: "생성 Lesson",
+    summary: "구조화 블록과 메타데이터 전달",
+    ...metadata,
+    question: { body: "질문", segments: [{ kind: "paragraph", text: "질문을 구체화한다." }] },
+    answer: "답",
+    intuition: "직관",
+    principle: "원리",
+    formula: {
+      body: "p = vi",
+      segments: [{ kind: "equation", expression: "p = vi", label: "순간 전력" }],
+      conditions: ["전압과 전류가 같은 기준 방향을 쓴다."],
+    },
+    pcb: "PCB 연결",
+    measure: "측정",
+    failure: "실패",
+    checkpoint: "점검",
+  });
+
+  assert.deepEqual(generated.learningObjectives, metadata.learningObjectives);
+  assert.deepEqual(generated.sources, metadata.sources);
+  assert.deepEqual(generated.safety, metadata.safety);
+  assert.deepEqual(generated.blocks[0].segments, [
+    { kind: "paragraph", text: "질문을 구체화한다." },
+  ]);
+  assert.deepEqual(generated.blocks[4].conditions, [
+    "전압과 전류가 같은 기준 방향을 쓴다.",
+  ]);
 });

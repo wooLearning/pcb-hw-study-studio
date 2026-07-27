@@ -1,4 +1,15 @@
-export const block = (type, title, body, extra = {}) => ({ type, title, body, ...(extra ?? {}) });
+const isStructuredBlock = (value) => (
+  value !== null
+  && typeof value === "object"
+  && !Array.isArray(value)
+);
+
+export const block = (type, title, content, extra = {}) => ({
+  type,
+  title,
+  ...(isStructuredBlock(content) ? content : { body: content }),
+  ...(extra ?? {}),
+});
 
 export function lesson(id, title, summary, blocks, options = {}) {
   return {
@@ -10,6 +21,11 @@ export function lesson(id, title, summary, blocks, options = {}) {
     lab: options.lab ?? null,
     diagram: options.diagram ?? null,
     blocks,
+    ...(options.learningObjectives === undefined
+      ? {}
+      : { learningObjectives: options.learningObjectives }),
+    ...(options.sources === undefined ? {} : { sources: options.sources }),
+    ...(options.safety === undefined ? {} : { safety: options.safety }),
   };
 }
 
@@ -42,6 +58,9 @@ export function conceptLesson(config) {
       tags: config.tags,
       lab: config.lab,
       diagram: config.diagram,
+      learningObjectives: config.learningObjectives,
+      sources: config.sources,
+      safety: config.safety,
     },
   );
 }

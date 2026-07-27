@@ -514,20 +514,27 @@ test("content audit and CLI reject duplicate positive Part numbers", () => {
   }), 1);
 });
 
-test("current content CLI exits one with selected Part metrics and actionable lesson IDs", () => {
+test("Part 01-03 meet the content depth contract with zero errors", () => {
+  const report = auditCourse(course, { partNumbers: [1, 2, 3] });
+
+  assert.deepEqual(report.errors, []);
+  assert.equal(report.parts.length, 3);
+  assert.equal(report.parts.reduce((sum, part) => sum + part.lessonCount, 0), 15);
+});
+
+test("content CLI exits zero for completed Part 01-03", () => {
   const result = spawnSync(
     process.execPath,
-    ["scripts/content-audit.mjs", "--parts=1"],
+    ["scripts/content-audit.mjs", "--parts=1,2,3"],
     { cwd: repositoryRoot, encoding: "utf8" },
   );
 
-  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.match(result.stdout, /Part 01 학습의 좌표계 \| lessons 5/);
-  assert.doesNotMatch(result.stdout, /Part 02/);
-  assert.match(result.stdout, /ERROR \[study-map\] learningObjectives:/);
-  assert.match(result.stdout, /ERROR \[model-boundaries\] measurement:/);
-  assert.match(result.stdout, /FAIL: 5 lesson\(s\), \d+ error\(s\)/);
+  assert.match(result.stdout, /Part 02 수학과 신호 \| lessons 5/);
+  assert.match(result.stdout, /Part 03 회로이론의 뼈대 \| lessons 5/);
+  assert.match(result.stdout, /PASS: 15 lesson\(s\), 0 error\(s\)/);
 });
 
 test("content CLI exits zero for a clean course", () => {
