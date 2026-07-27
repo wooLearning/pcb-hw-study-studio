@@ -8,12 +8,51 @@ const segmentKinds = new Set([
   "lab",
   "checklist",
 ]);
+const measurementRoles = new Set([
+  "connection",
+  "settings",
+  "observation",
+  "uncertainty",
+]);
 
 const isObject = (value) => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 };
+
+const isHttpUrl = (value) => {
+  if (!isText(value)) return false;
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+function validateOptionalTextArray(value, path, errors) {
+  if (!Array.isArray(value) || !value.every(isText)) {
+    errors.push(`${path}: must be an array of non-empty strings`);
+  }
+}
+
+function validateSources(sources, path, errors) {
+  if (!Array.isArray(sources)) {
+    errors.push(`${path}: must be an array`);
+    return;
+  }
+  sources.forEach((source, sourceIndex) => {
+    const sourcePath = `${path}[${sourceIndex}]`;
+    if (!isObject(source)) {
+      errors.push(`${sourcePath}: source must be an object`);
+      return;
+    }
+    if (!isText(source.title)) errors.push(`${sourcePath}: source title is required`);
+    if (!isHttpUrl(source.url)) errors.push(`${sourcePath}: source url must use HTTP or HTTPS`);
+    if (!isText(source.kind)) errors.push(`${sourcePath}: source kind is required`);
+  });
+}
 
 function validateSegment(segment, path, errors) {
   if (!isObject(segment)) {
@@ -57,6 +96,14 @@ function validateSegment(segment, path, errors) {
       errors.push(`${path}: note tone must be a non-empty string`);
     }
   }
+  if (
+    segment.measurementRole !== undefined
+    && !measurementRoles.has(segment.measurementRole)
+  ) {
+    errors.push(
+      `${path}: measurementRole must be connection, settings, observation, or uncertainty`,
+    );
+  }
 }
 
 export function validateCourse(parts) {
@@ -88,6 +135,19 @@ export function validateCourse(parts) {
       if (!isText(lesson?.summary)) errors.push(`${lessonPath}: lesson summary is required`);
       if (lessonIds.has(lesson?.id)) errors.push(`${lessonPath}: duplicate lesson id "${lesson.id}"`);
       lessonIds.add(lesson?.id);
+      if (lesson?.learningObjectives !== undefined) {
+        validateOptionalTextArray(
+          lesson.learningObjectives,
+          `${lessonPath}.learningObjectives`,
+          errors,
+        );
+      }
+      if (lesson?.sources !== undefined) {
+        validateSources(lesson.sources, `${lessonPath}.sources`, errors);
+      }
+      if (lesson?.safety !== undefined) {
+        validateOptionalTextArray(lesson.safety, `${lessonPath}.safety`, errors);
+      }
 
       if (!Array.isArray(lesson?.blocks) || lesson.blocks.length === 0) {
         errors.push(`${lessonPath}: blocks must be a non-empty array`);
@@ -97,6 +157,12 @@ export function validateCourse(parts) {
         const blockPath = `${lessonPath}.block[${blockIndex}]`;
         if (!isText(block?.type)) errors.push(`${blockPath}: block type is required`);
         if (!isText(block?.body)) errors.push(`${blockPath}: block body is required`);
+        if (block?.conditions !== undefined) {
+          validateOptionalTextArray(block.conditions, `${blockPath}.conditions`, errors);
+        }
+        if (block?.exemptReason !== undefined && !isText(block.exemptReason)) {
+          errors.push(`${blockPath}.exemptReason: must be a non-empty string`);
+        }
         if (block?.segments !== undefined) {
           if (!Array.isArray(block.segments) || block.segments.length === 0) {
             errors.push(`${blockPath}: segments must be a non-empty array`);

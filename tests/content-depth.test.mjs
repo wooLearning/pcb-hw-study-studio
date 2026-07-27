@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { access, readdir } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { access, readFile, readdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { flattenLessons } from "../app/content-schema.js";
+import * as contentAudit from "../scripts/content-audit.mjs";
 import { labIds } from "../app/labs/registry.js";
 import { course } from "../course/manifest.js";
 import { visualManifest } from "../course/visual-manifest.js";
@@ -130,6 +133,58 @@ const sourceParts = [
 
 const isText = (value) => typeof value === "string" && value.trim().length > 0;
 const lessonById = new Map(flattenLessons(course).map((lesson) => [lesson.id, lesson]));
+const { auditCourse } = contentAudit;
+const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
+
+function auditFixture() {
+  return [{
+    id: "audit-part",
+    number: 1,
+    title: "감사 Part",
+    lessons: [{
+      id: "audit-lesson",
+      title: "감사 Lesson",
+      summary: "깊이 계약을 만족하는 Lesson",
+      learningObjectives: ["원리 설명", "계산 적용", "측정 판단"],
+      sources: [{
+        title: "공식 참고 문서",
+        url: "https://example.com/reference",
+        kind: "reference",
+      }],
+      safety: ["전원을 끈 뒤 연결한다."],
+      visuals: [{ kind: "diagram", src: "assets/audit.png", alt: "감사 그림" }],
+      blocks: [
+        {
+          type: "principle",
+          title: "원리",
+          body: "원리 설명",
+          segments: [
+            { kind: "paragraph", text: "첫 번째 서술 문단" },
+            { kind: "paragraph", text: "두 번째 서술 문단" },
+            { kind: "paragraph", text: "세 번째 서술 문단" },
+          ],
+        },
+        {
+          type: "formula",
+          title: "수식",
+          body: "V = IR",
+          conditions: ["저항이 선형 영역에 있다."],
+        },
+        {
+          type: "measure",
+          title: "측정",
+          body: "구조화된 측정 절차",
+          segments: [
+            { kind: "note", measurementRole: "connection", text: "프로브를 부하 양단에 연결한다." },
+            { kind: "note", measurementRole: "settings", text: "대역폭을 20 MHz로 제한한다." },
+            { kind: "note", measurementRole: "observation", text: "정상 전압과 리플을 기록한다." },
+            { kind: "note", measurementRole: "uncertainty", text: "프로브 부하와 접지 루프 오차를 적는다." },
+          ],
+        },
+      ],
+    }],
+  }];
+}
 
 function existingVisualMatches(lesson, entry) {
   const segments = lesson.blocks.flatMap((block) => block.segments ?? []);
@@ -146,6 +201,232 @@ test("course has the exact twelve parts and sixty-one lesson ids", () => {
   assert.deepEqual(course.map(({ number }) => number), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   assert.deepEqual(course.map(({ lessons }) => lessons.length), [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6]);
   assert.deepEqual(flattenLessons(course).map(({ id }) => id), expectedLessonIds);
+});
+
+test("content audit requires at least three learning objectives per lesson", () => {
+  const parts = auditFixture();
+
+  for (const learningObjectives of [
+    ["원리 설명", " "],
+    ["원리 설명", "계산 적용", "측정 판단", " "],
+  ]) {
+    parts[0].lessons[0].learningObjectives = learningObjectives;
+    assert.deepEqual(auditCourse(parts).errors, [
+      "[audit-lesson] learningObjectives: expected at least 3 non-empty strings",
+    ]);
+  }
+
+  parts[0].lessons[0].learningObjectives = ["원리 설명", "계산 적용", "측정 판단"];
+  assert.deepEqual(auditCourse(parts).errors, []);
+});
+
+test("content audit requires a complete HTTP or HTTPS source", () => {
+  const parts = auditFixture();
+  const lesson = parts[0].lessons[0];
+
+  for (const sources of [
+    [],
+    [{ title: "", url: "https://example.com", kind: "reference" }],
+    [{ title: "문서", url: "ftp://example.com/reference", kind: "reference" }],
+    [{ title: "문서", url: "https://example.com", kind: " " }],
+  ]) {
+    lesson.sources = sources;
+    assert.deepEqual(auditCourse(parts).errors, [
+      "[audit-lesson] sources: expected at least 1 source with non-empty title, kind, and HTTP(S) URL",
+    ]);
+  }
+
+  lesson.sources = [{
+    title: "공식 참고 문서",
+    url: "https://example.com/reference",
+    kind: "reference",
+  }];
+  assert.deepEqual(auditCourse(parts).errors, []);
+});
+
+test("content audit requires three structured narrative paragraphs", () => {
+  const parts = auditFixture();
+  parts[0].lessons[0].blocks[0].segments.pop();
+
+  assert.deepEqual(auditCourse(parts).errors, [
+    "[audit-lesson] narrative: expected at least 3 non-empty paragraph segments",
+  ]);
+
+  parts[0].lessons[0].blocks[0].segments.push({
+    kind: "paragraph",
+    text: "복구된 세 번째 문단",
+  });
+  assert.deepEqual(auditCourse(parts).errors, []);
+});
+
+test("content audit requires at least one meaningful visual", () => {
+  const parts = auditFixture();
+  parts[0].lessons[0].visuals = [];
+
+  assert.deepEqual(auditCourse(parts).errors, [
+    "[audit-lesson] visuals: expected at least 1 diagram or lab",
+  ]);
+
+  parts[0].lessons[0].diagram = "assets/legacy-audit.svg";
+  assert.deepEqual(auditCourse(parts).errors, []);
+});
+
+test("content audit requires formula conditions or an explicit exemption", () => {
+  const parts = auditFixture();
+  const formula = parts[0].lessons[0].blocks.find((block) => block.type === "formula");
+  formula.conditions = [" "];
+
+  assert.deepEqual(auditCourse(parts).errors, [
+    "[audit-lesson] formula: expected non-empty conditions or exemptReason",
+  ]);
+
+  delete formula.conditions;
+  formula.exemptReason = "이 방향 제시 Lesson에는 계산식이 적용되지 않는다.";
+  assert.deepEqual(auditCourse(parts).errors, []);
+});
+
+test("content audit requires all four structured measurement roles", () => {
+  const requiredRoles = ["connection", "settings", "observation", "uncertainty"];
+
+  for (const missingRole of requiredRoles) {
+    const parts = auditFixture();
+    const measure = parts[0].lessons[0].blocks.find((block) => block.type === "measure");
+    measure.segments = measure.segments.filter(
+      (segment) => segment.measurementRole !== missingRole,
+    );
+
+    assert.deepEqual(auditCourse(parts).errors, [
+      `[audit-lesson] measurement: missing structured role(s): ${missingRole}`,
+    ]);
+  }
+
+  assert.deepEqual(auditCourse(auditFixture()).errors, []);
+});
+
+test("content audit reports stable per-Part depth metrics", () => {
+  assert.equal(typeof contentAudit.formatAuditReport, "function");
+  const parts = auditFixture();
+  const secondLesson = structuredClone(parts[0].lessons[0]);
+  secondLesson.id = "audit-lesson-2";
+  secondLesson.blocks[0].segments.push(
+    { kind: "paragraph", text: "네 번째 서술 문단" },
+    { kind: "paragraph", text: "다섯 번째 서술 문단" },
+  );
+  secondLesson.visuals.push({
+    kind: "lab",
+    id: "audit-lab",
+    alt: "감사 실험",
+  });
+  secondLesson.sources.push({
+    title: "두 번째 공식 문서",
+    url: "http://example.com/second",
+    kind: "datasheet",
+  });
+  secondLesson.safety = [];
+  parts[0].lessons.push(secondLesson);
+
+  const report = auditCourse(parts);
+
+  assert.deepEqual(report.parts, [{
+    number: 1,
+    title: "감사 Part",
+    lessonCount: 2,
+    averageNarrativeParagraphCount: 4,
+    visualCount: 3,
+    sourceCount: 3,
+    safetyWarningCount: 1,
+    errors: [],
+  }]);
+  assert.equal(
+    contentAudit.formatAuditReport(report),
+    [
+      "Content depth audit",
+      "Part 01 감사 Part | lessons 2 | avg paragraphs 4.00 | visuals 3 | sources 3 | safety warnings 1 | errors 0",
+      "PASS: 2 lesson(s), 0 error(s)",
+    ].join("\n"),
+  );
+});
+
+test("content audit parses only a strict comma-separated Part filter", () => {
+  assert.equal(typeof contentAudit.parsePartFilter, "function");
+  assert.equal(contentAudit.parsePartFilter([], [1, 2, 3]), null);
+  assert.deepEqual(
+    contentAudit.parsePartFilter(["--parts=1,2,3"], [1, 2, 3]),
+    [1, 2, 3],
+  );
+
+  for (const argv of [
+    ["--parts"],
+    ["--parts="],
+    ["--parts=1,,2"],
+    ["--parts=1,two"],
+    ["--parts=1,1"],
+    ["--parts=4"],
+    ["--other=1"],
+    ["--parts=1", "--parts=2"],
+  ]) {
+    assert.throws(
+      () => contentAudit.parsePartFilter(argv, [1, 2, 3]),
+      /Usage: npm run audit:content -- --parts=1,2,3/,
+      argv.join(" "),
+    );
+  }
+});
+
+test("content audit limits metrics and errors to selected Parts", () => {
+  const parts = auditFixture();
+  parts[0].lessons[0].learningObjectives = [];
+  const cleanPart = structuredClone(auditFixture()[0]);
+  cleanPart.id = "audit-part-2";
+  cleanPart.number = 2;
+  cleanPart.title = "두 번째 감사 Part";
+  cleanPart.lessons[0].id = "audit-lesson-2";
+  parts.push(cleanPart);
+
+  const report = auditCourse(parts, { partNumbers: [2] });
+
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(report.parts.map((part) => part.number), [2]);
+});
+
+test("current content CLI exits one with selected Part metrics and actionable lesson IDs", () => {
+  const result = spawnSync(
+    process.execPath,
+    ["scripts/content-audit.mjs", "--parts=1"],
+    { cwd: repositoryRoot, encoding: "utf8" },
+  );
+
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.match(result.stdout, /Part 01 학습의 좌표계 \| lessons 5/);
+  assert.doesNotMatch(result.stdout, /Part 02/);
+  assert.match(result.stdout, /ERROR \[study-map\] learningObjectives:/);
+  assert.match(result.stdout, /ERROR \[model-boundaries\] measurement:/);
+  assert.match(result.stdout, /FAIL: 5 lesson\(s\), \d+ error\(s\)/);
+});
+
+test("content CLI exits zero for a clean course", () => {
+  assert.equal(typeof contentAudit.runContentAuditCli, "function");
+  const stdout = [];
+  const stderr = [];
+
+  const status = contentAudit.runContentAuditCli([], {
+    parts: auditFixture(),
+    write: (message) => stdout.push(message),
+    writeError: (message) => stderr.push(message),
+  });
+
+  assert.equal(status, 0);
+  assert.deepEqual(stderr, []);
+  assert.match(stdout.join("\n"), /PASS: 1 lesson\(s\), 0 error\(s\)/);
+});
+
+test("package exposes the content audit command", async () => {
+  const packageJson = JSON.parse(
+    await readFile(new URL("../package.json", import.meta.url), "utf8"),
+  );
+
+  assert.equal(packageJson.scripts["audit:content"], "node scripts/content-audit.mjs");
 });
 
 test("visual manifest keys equal the lesson ids with no missing or extra entries", () => {

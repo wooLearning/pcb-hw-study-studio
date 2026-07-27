@@ -42,6 +42,119 @@ test("validateCourse preserves the legacy body-only block contract", () => {
   assert.deepEqual(validateCourse(structuredClone(sampleCourse)), []);
 });
 
+test("validateCourse rejects malformed optional textbook depth metadata", () => {
+  const cases = [
+    {
+      field: "learningObjectives",
+      value: "원리 설명",
+    },
+    {
+      field: "learningObjectives",
+      value: ["원리 설명", " "],
+    },
+    {
+      field: "sources",
+      value: [{ title: "공식 문서", url: "ftp://example.com", kind: "reference" }],
+    },
+    {
+      field: "sources",
+      value: [{ title: "", url: "https://example.com", kind: "reference" }],
+    },
+    {
+      field: "safety",
+      value: ["전원을 끈다.", ""],
+    },
+    {
+      field: "safety",
+      value: "전원을 끈다.",
+    },
+  ];
+
+  for (const { field, value } of cases) {
+    const broken = structuredClone(sampleCourse);
+    broken[0].lessons[0][field] = value;
+    assert.ok(
+      validateCourse(broken).some((error) => error.includes(field)),
+      `${field}: ${JSON.stringify(value)}`,
+    );
+  }
+});
+
+test("validateCourse rejects malformed formula and measurement depth fields", () => {
+  const cases = [
+    {
+      field: "conditions",
+      mutate(block) {
+        block.conditions = "선형 영역";
+      },
+    },
+    {
+      field: "conditions",
+      mutate(block) {
+        block.conditions = ["선형 영역", ""];
+      },
+    },
+    {
+      field: "exemptReason",
+      mutate(block) {
+        block.exemptReason = " ";
+      },
+    },
+    {
+      field: "exemptReason",
+      mutate(block) {
+        block.exemptReason = [];
+      },
+    },
+    {
+      field: "measurementRole",
+      mutate(block) {
+        block.segments = [{
+          kind: "note",
+          text: "측정 설명",
+          measurementRole: "setup",
+        }];
+      },
+    },
+    {
+      field: "measurementRole",
+      mutate(block) {
+        block.segments = [{
+          kind: "note",
+          text: "측정 설명",
+          measurementRole: 1,
+        }];
+      },
+    },
+  ];
+
+  for (const { field, mutate } of cases) {
+    const broken = structuredClone(sampleCourse);
+    mutate(broken[0].lessons[0].blocks[0]);
+    assert.ok(
+      validateCourse(broken).some((error) => error.includes(field)),
+      field,
+    );
+  }
+
+  const valid = structuredClone(sampleCourse);
+  Object.assign(valid[0].lessons[0], {
+    learningObjectives: [],
+    sources: [],
+    safety: [],
+  });
+  Object.assign(valid[0].lessons[0].blocks[0], {
+    conditions: [],
+    exemptReason: "이 개념 블록에는 계산식이 적용되지 않는다.",
+    segments: [{
+      kind: "note",
+      text: "프로브를 부하 양단에 연결한다.",
+      measurementRole: "connection",
+    }],
+  });
+  assert.deepEqual(validateCourse(valid), []);
+});
+
 test("validateCourse rejects unsupported and malformed segment values", () => {
   for (const segments of [
     [],
