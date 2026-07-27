@@ -108,6 +108,140 @@ test("lesson renderer creates block sections, inline lab and navigation", () => 
   assert.match(html, /href="#\/lesson\/next"/);
 });
 
+test("lesson renderer displays generated manifest diagrams as lazy accessible figures", () => {
+  const lesson = {
+    ...course[0].lessons[0],
+    lab: null,
+    visuals: [{
+      kind: "diagram",
+      src: "assets/generated/lesson.png",
+      alt: "전압과 전류의 관계를 나타낸 회로도",
+      caption: "기준 방향을 먼저 정하고 관계를 읽습니다.",
+    }],
+  };
+
+  const html = renderLesson(lesson, {
+    part: course[0],
+    previous: null,
+    next: null,
+    completed: false,
+  });
+
+  assert.match(html, /class="lesson-figure lesson-figure--manifest"/);
+  assert.match(html, /src="assets\/generated\/lesson\.png"/);
+  assert.match(html, /alt="전압과 전류의 관계를 나타낸 회로도"/);
+  assert.match(html, /loading="lazy"/);
+  assert.match(html, /<figcaption>기준 방향을 먼저 정하고 관계를 읽습니다\.<\/figcaption>/);
+});
+
+test("lesson renderer escapes every manifest diagram field", () => {
+  const lesson = {
+    ...course[0].lessons[0],
+    lab: null,
+    visuals: [{
+      kind: "diagram",
+      src: 'asset.png" onerror="boom',
+      alt: "<img src=x onerror=boom>",
+      caption: "<script>alert(1)</script>",
+    }],
+  };
+
+  const html = renderLesson(lesson, {
+    part: course[0],
+    previous: null,
+    next: null,
+    completed: false,
+  });
+
+  assert.match(html, /src="asset\.png&quot; onerror=&quot;boom"/);
+  assert.match(html, /alt="&lt;img src=x onerror=boom&gt;"/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(html, /src="asset\.png" onerror="boom"/);
+  assert.doesNotMatch(html, /<script>|<img src=x/);
+});
+
+test("lesson renderer keeps the legacy diagram once and preserves its default caption", () => {
+  const lesson = {
+    ...course[0].lessons[0],
+    diagram: "assets/diagrams/legacy.svg",
+    lab: null,
+    visuals: [
+      {
+        kind: "diagram",
+        src: "assets/diagrams/legacy.svg",
+        alt: "중복되면 안 되는 기존 회로도",
+        caption: "중복 캡션",
+      },
+      {
+        kind: "diagram",
+        src: "assets/generated/additional.png",
+        alt: "추가 개념도",
+        caption: "추가 관계를 읽습니다.",
+      },
+    ],
+  };
+
+  const html = renderLesson(lesson, {
+    part: course[0],
+    previous: null,
+    next: null,
+    completed: false,
+  });
+
+  assert.equal((html.match(/src="assets\/diagrams\/legacy\.svg"/g) ?? []).length, 1);
+  assert.equal((html.match(/src="assets\/generated\/additional\.png"/g) ?? []).length, 1);
+  assert.match(html, /구조를 따라가며 전압·전류·장·귀환 경로를 함께 읽어 보세요\./);
+  assert.doesNotMatch(html, /중복 캡션/);
+});
+
+test("manifest lab metadata never creates its own lab mount", () => {
+  const lesson = {
+    ...course[0].lessons[0],
+    lab: null,
+    visuals: [{
+      kind: "lab",
+      id: "db-scale",
+      alt: "데시벨 비율을 비교하는 실험",
+    }],
+  };
+
+  const html = renderLesson(lesson, {
+    part: course[0],
+    previous: null,
+    next: null,
+    completed: false,
+  });
+
+  assert.doesNotMatch(html, /data-inline-lab=/);
+});
+
+test("manifest lab metadata does not duplicate a structured lab mount", () => {
+  const lesson = {
+    ...course[0].lessons[0],
+    lab: "db-scale",
+    visuals: [{
+      kind: "lab",
+      id: "db-scale",
+      alt: "데시벨 비율을 비교하는 실험",
+    }],
+    blocks: [{
+      type: "question",
+      title: "질문",
+      body: "레거시 본문",
+      segments: [{ kind: "lab", id: "db-scale", title: "데시벨 비교 실험" }],
+    }],
+  };
+
+  const html = renderLesson(lesson, {
+    part: course[0],
+    previous: null,
+    next: null,
+    completed: false,
+  });
+
+  assert.equal((html.match(/data-inline-lab="db-scale"/g) ?? []).length, 1);
+});
+
 test("lesson blocks emit escaped outline metadata with stable unique ids", () => {
   const lesson = {
     ...course[0].lessons[0],

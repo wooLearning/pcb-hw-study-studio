@@ -10,12 +10,28 @@ function hasInlineLab(lesson, labId) {
     block.segments?.some((segment) => segment.kind === "lab" && segment.id === labId));
 }
 
+function renderManifestDiagrams(lesson) {
+  const renderedSources = new Set(lesson.diagram ? [lesson.diagram] : []);
+  return (lesson.visuals ?? [])
+    .filter((visual) => {
+      if (visual.kind !== "diagram" || renderedSources.has(visual.src)) return false;
+      renderedSources.add(visual.src);
+      return true;
+    })
+    .map((visual) => `<figure class="lesson-figure lesson-figure--manifest">
+    <img src="${escapeHtml(visual.src)}" alt="${escapeHtml(visual.alt)}" loading="lazy">
+    <figcaption>${escapeHtml(visual.caption)}</figcaption>
+  </figure>`)
+    .join("");
+}
+
 export function renderLesson(lesson, context) {
   const tags = (lesson.tags ?? []).map((tag) => `<span>${escapeHtml(tag)}</span>`).join("");
   const diagram = lesson.diagram ? `<figure class="lesson-figure">
     <img src="${escapeHtml(lesson.diagram)}" alt="${escapeHtml(lesson.title)} 핵심 구조 다이어그램" loading="lazy">
     <figcaption>구조를 따라가며 전압·전류·장·귀환 경로를 함께 읽어 보세요.</figcaption>
   </figure>` : "";
+  const manifestDiagrams = renderManifestDiagrams(lesson);
   const lab = lesson.lab && !hasInlineLab(lesson, lesson.lab)
     ? `<section class="inline-lab" data-inline-lab="${escapeHtml(lesson.lab)}" aria-label="${escapeHtml(lesson.title)} 인터랙티브 실험"></section>`
     : "";
@@ -29,6 +45,7 @@ export function renderLesson(lesson, context) {
       <div class="lesson-tags">${tags}</div>
     </header>
     ${diagram}
+    ${manifestDiagrams}
     <div class="lesson-blocks">${lesson.blocks.map(renderBlock).join("")}</div>
     ${lab}
     <section class="completion-card">

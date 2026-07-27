@@ -10,11 +10,20 @@ import { part09 } from "./part-09-pi.js";
 import { part10 } from "./part-10-emc.js";
 import { part11 } from "./part-11-measurement.js";
 import { part12 } from "./part-12-verification.js";
+import { visualManifest } from "./visual-manifest.js";
 
-export const course = [
+const sourceCourse = [
   part01, part02, part03, part04, part05, part06,
   part07, part08, part09, part10, part11, part12,
 ];
+
+export const course = sourceCourse.map((part) => ({
+  ...part,
+  lessons: part.lessons.map((lesson) => ({
+    ...lesson,
+    visuals: visualManifest[lesson.id],
+  })),
+}));
 
 export const courseMeta = {
   title: "PCB HW Study Studio",
