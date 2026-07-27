@@ -300,6 +300,7 @@ test("3d scene makes each viewport the single uniquely described interactive obj
   assert.equal(canvas?.getAttribute("role"), null);
   assert.equal(canvas?.getAttribute("aria-label"), null);
   assert.equal(canvas?.getAttribute("aria-describedby"), null);
+  assert.equal(canvas?.getAttribute("tabindex"), null);
   assert.ok(fallbackText?.textContent.includes("포인팅 벡터"));
 
   const secondContainer = new FakeNode("div", harness.documentRef);

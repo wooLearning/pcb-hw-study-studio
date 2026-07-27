@@ -97,8 +97,14 @@ export function createCourseDrawerController({
     toggle.setAttribute("aria-expanded", "false");
     shade.hidden = true;
     restoreModalAttributes();
-    if (isMobile()) rail.setAttribute("aria-hidden", "true");
-    else restoreAttribute(rail, "aria-hidden", initial.railHidden);
+    if (isMobile()) {
+      if (rail.contains?.(documentRef?.activeElement)) {
+        toggle.focus?.({ preventScroll: true });
+      }
+      rail.setAttribute("aria-hidden", "true");
+    } else {
+      restoreAttribute(rail, "aria-hidden", initial.railHidden);
+    }
   };
 
   const restoreBackground = () => {
@@ -125,11 +131,11 @@ export function createCourseDrawerController({
     openState = false;
     body.classList?.remove("course-open");
     restoreBackground();
-    syncClosedSemantics();
-    restoreAttribute(rail, "tabindex", initial.railTabIndex);
     const focusTarget = opener;
     opener = null;
     if (wasOpen && restoreFocus) focusTarget?.focus?.({ preventScroll: true });
+    syncClosedSemantics();
+    restoreAttribute(rail, "tabindex", initial.railTabIndex);
     return wasOpen;
   };
 

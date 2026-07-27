@@ -266,6 +266,7 @@ test("desktop media transition clears modal state without moving focus to a hidd
   harness.mediaQuery.trigger(false);
   assert.equal(controller.isOpen(), false);
   assert.equal(harness.toggle.focusCount, openerFocusCount);
+  assert.equal(harness.documentRef.activeElement, harness.first);
   assert.equal(harness.toggle.getAttribute("aria-expanded"), "false");
   assert.equal(harness.rail.getAttribute("aria-hidden"), null);
   assert.equal(harness.rail.getAttribute("aria-modal"), null);
@@ -275,6 +276,8 @@ test("desktop media transition clears modal state without moving focus to a hidd
 
   harness.mediaQuery.trigger(true);
   assert.equal(harness.rail.getAttribute("aria-hidden"), "true");
+  assert.equal(harness.documentRef.activeElement, harness.toggle);
+  assert.equal(harness.toggle.focusCount, openerFocusCount + 1);
   controller.open(harness.toggle);
   controller.dispose();
   assert.equal(harness.mediaQuery.listenerCount(), 0);

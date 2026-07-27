@@ -279,7 +279,6 @@ function initializeSceneShell({
     `${descriptionId} ${fallbackDescriptionId}`,
   );
   renderer.domElement.setAttribute?.("aria-hidden", "true");
-  renderer.domElement.setAttribute?.("tabindex", "-1");
   viewport.append(renderer.domElement);
 
   const controlBar = documentRef.createElement("div");
