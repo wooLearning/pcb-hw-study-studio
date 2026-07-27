@@ -501,6 +501,10 @@
 }
 
 @media (max-width: 760px) {
+  body.course-open {
+    overflow: hidden;
+  }
+
   .mobile-only {
     display: grid !important;
   }

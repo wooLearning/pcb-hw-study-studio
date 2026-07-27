@@ -274,13 +274,11 @@ function initializeSceneShell({
     ...DEFAULT_FALLBACK,
     ...options.fallback,
   }.explanation;
-  viewport.setAttribute("aria-describedby", descriptionId);
-  renderer.domElement.setAttribute?.("role", "img");
-  renderer.domElement.setAttribute?.("aria-label", accessibleLabel);
-  renderer.domElement.setAttribute?.(
+  viewport.setAttribute(
     "aria-describedby",
     `${descriptionId} ${fallbackDescriptionId}`,
   );
+  renderer.domElement.setAttribute?.("aria-hidden", "true");
   renderer.domElement.setAttribute?.("tabindex", "-1");
   viewport.append(renderer.domElement);
 

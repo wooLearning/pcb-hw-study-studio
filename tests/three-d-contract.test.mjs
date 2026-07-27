@@ -628,7 +628,13 @@ test("animation lifecycle responds deterministically to visibility, intersection
     .find((node) => node.className === "three-d-description");
 
   assert.equal(shell.kind, "three-d");
-  assert.equal(viewport.getAttribute("aria-describedby"), description.getAttribute("id"));
+  const describedIds = viewport.getAttribute("aria-describedby").split(/\s+/);
+  const fallbackDescription = walk(harness.container)
+    .find((node) => node.className === "three-d-text-fallback");
+  assert.deepEqual(
+    new Set(describedIds),
+    new Set([description.getAttribute("id"), fallbackDescription.getAttribute("id")]),
+  );
   shell.setDescription("상대 위상에 맞춘 동적 장면 설명");
   assert.equal(description.textContent, "상대 위상에 맞춘 동적 장면 설명");
   assert.equal(harness.pendingFrames.size, 1);

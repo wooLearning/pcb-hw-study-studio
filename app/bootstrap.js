@@ -4,6 +4,7 @@ import { createRouter, lessonRouteHref } from "./router.js";
 import { buildSearchIndex, searchLessons } from "./search.js";
 import { createStudyStore } from "./store.js";
 import { createInlineLabRouteLifecycle } from "./labs/inline.js";
+import { createCourseDrawerController } from "./mobile-drawer.js";
 import { renderLesson, renderToolPage } from "./render/lesson.js";
 import {
   handlePageOutlineClick,
@@ -27,6 +28,7 @@ const elements = {
   searchResults: document.querySelector("#search-results"),
   shade: document.querySelector("#drawer-shade"),
   rail: document.querySelector("#course-rail"),
+  courseToggle: document.querySelector("#course-toggle"),
   progress: document.querySelector("#progress-bar"),
   progressLabel: document.querySelector("#progress-label"),
   bookmark: document.querySelector("#bookmark-toggle"),
@@ -36,6 +38,23 @@ const elements = {
 let currentLesson = null;
 let outlineObserver = null;
 const inlineLabRoute = createInlineLabRouteLifecycle();
+const courseDrawer = createCourseDrawerController({
+  body: document.body,
+  rail: elements.rail,
+  toggle: elements.courseToggle,
+  shade: elements.shade,
+  backgroundElements: [
+    elements.stage,
+    elements.outline,
+    elements.search,
+    document.querySelector(".skip-link"),
+    document.querySelector(".studio-brand"),
+    document.querySelector(".course-label"),
+    document.querySelector(".global-actions"),
+  ],
+  documentRef: document,
+  windowRef: window,
+});
 
 function updateProgress() {
   const state = store.getState();
@@ -55,12 +74,11 @@ function updateRail() {
 }
 
 function closeDrawers() {
-  document.body.classList.remove("course-open");
-  elements.shade.hidden = true;
-  document.querySelector("#course-toggle")?.setAttribute("aria-expanded", "false");
+  courseDrawer.close({ restoreFocus: false });
 }
 
 function renderRoute(route) {
+  closeDrawers();
   inlineLabRoute.clear();
   outlineObserver?.disconnect();
   outlineObserver = null;
@@ -120,10 +138,10 @@ function renderRoute(route) {
   elements.routeStatus.textContent = `${lesson.title} Lesson을 열었습니다.`;
   elements.stage.focus({ preventScroll: true });
   globalThis.scrollTo?.({ top: 0, behavior: "instant" });
-  closeDrawers();
 }
 
 function openSearch() {
+  closeDrawers();
   elements.search.showModal();
   elements.searchInput.value = "";
   elements.searchResults.innerHTML = `<p class="search-empty">찾고 싶은 현상, 공식, 영문 용어를 입력하세요.</p>`;
@@ -164,19 +182,16 @@ elements.bookmark.addEventListener("click", () => {
   elements.bookmark.setAttribute("aria-pressed", String(store.isBookmarked(currentLesson.id)));
   elements.bookmark.textContent = store.isBookmarked(currentLesson.id) ? "★" : "☆";
 });
-document.querySelector("#course-toggle").addEventListener("click", (event) => {
-  const open = !document.body.classList.contains("course-open");
-  document.body.classList.toggle("course-open", open);
-  elements.shade.hidden = !open;
-  event.currentTarget.setAttribute("aria-expanded", String(open));
+elements.courseToggle.addEventListener("click", (event) => {
+  courseDrawer.toggle(event.currentTarget);
 });
-elements.shade.addEventListener("click", closeDrawers);
+elements.shade.addEventListener("click", () => courseDrawer.close());
 document.addEventListener("keydown", (event) => {
+  if (courseDrawer.handleKeydown(event)) return;
   if (event.key === "/" && !/input|textarea/i.test(document.activeElement.tagName)) {
     event.preventDefault();
     openSearch();
   }
-  if (event.key === "Escape") closeDrawers();
 });
 
 updateProgress();

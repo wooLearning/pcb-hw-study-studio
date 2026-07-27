@@ -23,6 +23,11 @@ test("reader breakpoints preserve a reachable, bounded learning layout", async (
   );
   assert.match(
     shell,
+    /@media\s*\(max-width:\s*760px\)[\s\S]*?body\.course-open\s*\{[^}]*overflow:\s*hidden/s,
+    "the mobile modal state should prevent background page scrolling",
+  );
+  assert.match(
+    shell,
     /\.reader-shell\s*\{[^}]*overflow-x:\s*(?:clip|hidden)/s,
     "wide descendants must not create page-level horizontal scrolling",
   );
@@ -93,6 +98,11 @@ test("reduced motion removes nonessential CSS motion while preserving controls",
   assert.match(
     shell,
     /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?html\s*\{[^}]*scroll-behavior:\s*auto/s,
+  );
+  assert.match(
+    threeD,
+    /\.three-d-viewport:focus-visible\s*\{[^}]*(?:outline-offset:\s*-\d+px|box-shadow:\s*inset)/s,
+    "the viewport focus indicator must render inside its clipping shell",
   );
   assert.match(threeD, /\.three-d-control:focus-visible\s*\{[^}]*outline:/s);
 });
@@ -246,6 +256,7 @@ function createAccessibleSceneHarness({ reducedMotion = false } = {}) {
 
   return {
     container,
+    documentRef,
     motionQuery,
     pendingFrames,
     three: { Scene, PerspectiveCamera, WebGLRenderer },
@@ -258,7 +269,7 @@ function createAccessibleSceneHarness({ reducedMotion = false } = {}) {
   };
 }
 
-test("3d scene exposes linked textual meaning and cleans legacy motion listeners", async () => {
+test("3d scene makes each viewport the single uniquely described interactive object", async () => {
   const { createSceneShell } = await import("../app/labs/three-d/scene-shell.js");
   const harness = createAccessibleSceneHarness();
   const shell = await createSceneShell(harness.container, {
@@ -272,20 +283,39 @@ test("3d scene exposes linked textual meaning and cleans legacy motion listeners
     },
   });
   const nodes = walk(harness.container);
+  const viewport = nodes.find((node) => node.className === "three-d-viewport");
   const canvas = nodes.find((node) => node.tagName === "CANVAS");
+  const instructions = nodes.find((node) => node.className === "three-d-description");
   const fallbackText = nodes.find((node) => node.className === "three-d-text-fallback");
+  const describedIds = viewport?.getAttribute("aria-describedby")?.split(/\s+/) ?? [];
 
   assert.equal(shell.kind, "three-d");
-  assert.equal(canvas?.getAttribute("role"), "img");
-  assert.equal(canvas?.getAttribute("aria-label"), "마이크로스트립 장 에너지 3D 모델");
-  assert.ok(fallbackText?.textContent.includes("포인팅 벡터"));
-  assert.ok(
-    canvas?.getAttribute("aria-describedby")?.split(/\s+/).includes(
-      fallbackText?.getAttribute("id"),
-    ),
-    "the rendered canvas should point to its textual fallback",
+  assert.equal(viewport?.getAttribute("role"), "group");
+  assert.equal(viewport?.getAttribute("aria-label"), "마이크로스트립 장 에너지 3D 모델");
+  assert.deepEqual(
+    new Set(describedIds),
+    new Set([instructions?.getAttribute("id"), fallbackText?.getAttribute("id")]),
   );
-  assert.equal(harness.motionQuery.listenerCount(), 1);
+  assert.equal(canvas?.getAttribute("aria-hidden"), "true");
+  assert.equal(canvas?.getAttribute("role"), null);
+  assert.equal(canvas?.getAttribute("aria-label"), null);
+  assert.equal(canvas?.getAttribute("aria-describedby"), null);
+  assert.ok(fallbackText?.textContent.includes("포인팅 벡터"));
+
+  const secondContainer = new FakeNode("div", harness.documentRef);
+  const second = await createSceneShell(secondContainer, {
+    loadThree: async () => harness.three,
+    environment: harness.environment,
+    label: "두 번째 3D 모델",
+    description: "두 번째 조작 안내",
+    fallback: { explanation: "두 번째 개념 설명" },
+  });
+  const secondNodes = walk(secondContainer);
+  const secondViewport = secondNodes.find((node) => node.className === "three-d-viewport");
+  const secondDescribedIds = secondViewport.getAttribute("aria-describedby").split(/\s+/);
+  assert.equal(new Set([...describedIds, ...secondDescribedIds]).size, 4);
+
+  assert.equal(harness.motionQuery.listenerCount(), 2);
   assert.equal(harness.pendingFrames.size, 1);
 
   harness.motionQuery.trigger(true);
@@ -295,6 +325,8 @@ test("3d scene exposes linked textual meaning and cleans legacy motion listeners
   assert.ok(shell.renderer.renderCount > renderCount, "manual interaction should still render");
   assert.equal(harness.pendingFrames.size, 0, "manual interaction must not restart animation");
 
+  second.dispose();
+  assert.equal(harness.motionQuery.listenerCount(), 1);
   shell.dispose();
   assert.equal(harness.motionQuery.listenerCount(), 0);
   assert.equal(harness.pendingFrames.size, 0);
