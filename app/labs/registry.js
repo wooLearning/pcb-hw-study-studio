@@ -4,6 +4,7 @@ import { createFieldEnergyLab } from "./three-d/field-energy-lab.js";
 import { createProbeLoopLab } from "./three-d/probe-loop-lab.js";
 import { createReturnPathLab } from "./three-d/return-path-lab.js";
 import { createViaTransitionLab } from "./three-d/via-transition-lab.js";
+import { createChartShell } from "./two-d/chart-shell.js";
 
 const configs = {
   "db-scale": {
@@ -174,6 +175,57 @@ const configs = {
   },
 };
 
+const chartAxes = Object.freeze({
+  "db-scale": {
+    x: { label: "정규화 진폭비 범위", unit: "0–1" },
+    y: { label: "정규화 dB 응답", unit: "0–1" },
+  },
+  "rc-transient": {
+    x: { label: "시간", unit: "0–5τ" },
+    y: { label: "최종값 대비 전압", unit: "V/V∞" },
+  },
+  "rlc-response": {
+    x: { label: "정규화 시간", unit: "0–1" },
+    y: { label: "정규화 진폭", unit: "0–1" },
+  },
+  "harmonic-builder": {
+    x: { label: "기본파 한 주기", unit: "cycle" },
+    y: { label: "정규화 진폭", unit: "0–1" },
+  },
+  "probe-loading": {
+    x: { label: "정규화 시간", unit: "0–1" },
+    y: { label: "최종값 대비 전압", unit: "V/V∞" },
+  },
+  "reflection-line": {
+    x: { label: "정규화 전파 시간", unit: "0–1" },
+    y: { label: "입사파 대비 전압", unit: "V/Vᵢ" },
+  },
+  crosstalk: {
+    x: { label: "정규화 시간", unit: "0–1" },
+    y: { label: "정규화 피해선 응답", unit: "0–1" },
+  },
+  "pdn-target": {
+    x: { label: "정규화 주파수", unit: "0–1" },
+    y: { label: "정규화 임피던스", unit: "0–1" },
+  },
+  "capacitor-impedance": {
+    x: { label: "로그 주파수 위치", unit: "0–1" },
+    y: { label: "정규화 임피던스", unit: "0–1" },
+  },
+  "common-mode": {
+    x: { label: "정규화 위상", unit: "0–1" },
+    y: { label: "정규화 공통모드", unit: "0–1" },
+  },
+  aliasing: {
+    x: { label: "정규화 관측 시간", unit: "0–1" },
+    y: { label: "정규화 진폭", unit: "0–1" },
+  },
+  "debug-tree": {
+    x: { label: "실험 진행", unit: "0–1" },
+    y: { label: "정규화 불확실성", unit: "0–1" },
+  },
+});
+
 const threeDLabFactories = Object.freeze({
   "return-path-3d": createReturnPathLab,
   "field-energy-3d": createFieldEnergyLab,
@@ -186,91 +238,129 @@ export const labIds = Object.freeze([
   ...Object.keys(threeDLabFactories),
 ]);
 
-function canvasPlot(canvas, plotter) {
-  const ratio = Math.max(1, globalThis.devicePixelRatio ?? 1);
-  const width = canvas.clientWidth || 320;
-  const height = canvas.clientHeight || 210;
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(height * ratio);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Lab canvas requires a 2D context");
-  ctx.scale(ratio, ratio);
-  ctx.clearRect(0, 0, width, height);
-  ctx.strokeStyle = "rgba(29, 29, 31, .12)";
-  ctx.lineWidth = 1;
-  for (let i = 1; i < 8; i += 1) {
-    ctx.beginPath(); ctx.moveTo((width / 8) * i, 0); ctx.lineTo((width / 8) * i, height); ctx.stroke();
-  }
-  for (let i = 1; i < 5; i += 1) {
-    ctx.beginPath(); ctx.moveTo(0, (height / 5) * i); ctx.lineTo(width, (height / 5) * i); ctx.stroke();
-  }
-  ctx.strokeStyle = "#0071e3";
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  for (let px = 0; px <= width; px += 2) {
-    const x = px / width;
-    const y = clamp(plotter(x), 0.02, 0.98);
-    const py = height - y * height;
-    if (px === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-  }
-  ctx.stroke();
+function normalizeControls(params) {
+  return Object.freeze(params.map(([id, label, min, max, step, value, unit]) => Object.freeze({
+    id,
+    label,
+    unit,
+    min,
+    max,
+    step,
+    value,
+  })));
 }
 
-function mountConfiguredLab(config, host, id) {
-  const values = Object.fromEntries(config.params.map(([key, , , , , initial]) => [key, initial]));
-  const controls = config.params.map(([key, label, min, max, step, initial, unit]) => `<label class="lab-control">
-    <span>${escapeHtml(label)} <output data-output="${key}">${initial} ${escapeHtml(unit)}</output></span>
-    <input type="range" name="${key}" min="${min}" max="${max}" step="${step}" value="${initial}">
-  </label>`).join("");
+function normalizeAxes(axes) {
+  return Object.freeze({
+    x: Object.freeze({ ...axes.x }),
+    y: Object.freeze({ ...axes.y }),
+  });
+}
+
+function defaultValues(controls) {
+  return Object.fromEntries(controls.map(({ id, value }) => [id, value]));
+}
+
+function readoutText(reading) {
+  return `${reading[0]} ${reading[1]}. ${reading[2]} ${reading[3]}.`;
+}
+
+function describeConfiguredLab(config, values, axes) {
+  const controls = normalizeControls(config.params);
+  const reference = defaultValues(controls);
+  const settings = controls
+    .map(({ id, label, unit }) => `${label} ${values[id]} ${unit}`.trim())
+    .join(", ");
+  return `${config.title}. 파란 선은 현재 설정이고 주황 선은 처음의 기준 설정입니다. `
+    + `가로축은 ${axes.x.label} (${axes.x.unit}), 세로축은 ${axes.y.label} (${axes.y.unit})입니다. `
+    + `현재 설정: ${settings}. 현재: ${readoutText(config.read(values))} `
+    + `기준: ${readoutText(config.read(reference))}`;
+}
+
+function chartSeries(config, values, reference) {
+  return [
+    { label: "현재 설정", sample: config.plot(values) },
+    { label: "기준 설정", sample: config.plot(reference) },
+  ];
+}
+
+let configuredLabSequence = 0;
+
+function mountConfiguredLab(config, host, id, controlDefinitions, axes) {
+  configuredLabSequence += 1;
+  const instanceId = `${id}-lab-${configuredLabSequence}`;
+  const values = defaultValues(controlDefinitions);
+  const reference = defaultValues(controlDefinitions);
+  const descriptionId = `${instanceId}-description`;
+  const controls = controlDefinitions.map(({ id: key, label, min, max, step, value, unit }) => {
+    const inputId = `${instanceId}-${key}`;
+    const outputId = `${inputId}-output`;
+    const valueText = `${value} ${unit}`.trim();
+    return `<label class="lab-control" for="${escapeHtml(inputId)}">
+      <span>${escapeHtml(label)} <output id="${escapeHtml(outputId)}" for="${escapeHtml(inputId)}" data-output="${escapeHtml(key)}">${escapeHtml(valueText)}</output></span>
+      <input type="range" id="${escapeHtml(inputId)}" name="${escapeHtml(key)}" min="${min}" max="${max}" step="${step}" value="${value}" aria-describedby="${escapeHtml(outputId)}" aria-valuetext="${escapeHtml(valueText)}">
+    </label>`;
+  }).join("");
 
   host.innerHTML = `<section class="active-lab" data-lab-id="${escapeHtml(id)}">
     <header><small>${escapeHtml(config.eyebrow)}</small><h2>${escapeHtml(config.title)}</h2><p>${escapeHtml(config.intro)}</p></header>
-    <div class="scope-frame"><div class="scope-label"><span>CH1</span><i>RUN</i></div><canvas aria-label="${escapeHtml(config.title)} 그래프"></canvas></div>
+    <figure class="scope-frame chart-frame">
+      <canvas role="img" aria-label="${escapeHtml(config.title)} 비교 그래프" aria-describedby="${escapeHtml(descriptionId)}"></canvas>
+      <figcaption>파란 선은 현재 조절값, 주황 선은 처음의 기준값입니다.</figcaption>
+    </figure>
     <div class="lab-readout" aria-live="polite"></div>
+    <p class="lab-description" id="${escapeHtml(descriptionId)}"></p>
     <form class="lab-controls">${controls}</form>
     <p class="lab-note"><strong>관찰:</strong> 한 변수만 움직이고 예측과 결과가 어긋나는 지점을 기록하세요.</p>
   </section>`;
 
   const canvas = host.querySelector("canvas");
   const readout = host.querySelector(".lab-readout");
-  let frameId = null;
+  const description = host.querySelector(".lab-description");
   let active = true;
-  const update = () => {
+  let chart = null;
+  const updateText = () => {
     const reading = config.read(values);
     readout.innerHTML = `<span><small>${escapeHtml(reading[0])}</small><strong>${escapeHtml(reading[1])}</strong></span><span><small>${escapeHtml(reading[2])}</small><strong>${escapeHtml(reading[3])}</strong></span>`;
-    canvasPlot(canvas, config.plot(values));
+    description.textContent = describeConfiguredLab(config, values, axes);
   };
-  const listeners = [...host.querySelectorAll("input")].map((input) => {
-    const onInput = () => {
-      values[input.name] = Number(input.value);
-      const unit = config.params.find(([key]) => key === input.name)[6];
-      host.querySelector(`[data-output="${input.name}"]`).textContent = `${input.value} ${unit}`;
-      if (typeof globalThis.requestAnimationFrame !== "function") {
-        update();
-        return;
-      }
-      if (frameId !== null) return;
-      frameId = globalThis.requestAnimationFrame(() => {
-        frameId = null;
-        if (active) update();
-      });
-    };
-    input.addEventListener("input", onInput);
-    return [input, onInput];
-  });
+  const listeners = [];
 
   const cleanup = () => {
     if (!active) return;
     active = false;
     listeners.forEach(([input, listener]) => input.removeEventListener("input", listener));
-    if (frameId !== null) {
-      globalThis.cancelAnimationFrame?.(frameId);
-      frameId = null;
-    }
+    chart?.dispose();
+    chart = null;
   };
 
   try {
-    update();
+    chart = createChartShell({
+      canvas,
+      axes,
+      series: chartSeries(config, values, reference),
+    });
+    updateText();
+    for (const input of host.querySelectorAll("input")) {
+      const definition = controlDefinitions.find(({ id: key }) => key === input.name);
+      const output = host.querySelector(`[data-output="${input.name}"]`);
+      const setValueText = () => {
+        const valueText = `${input.value} ${definition.unit}`.trim();
+        output.textContent = valueText;
+        input.setAttribute("aria-valuetext", valueText);
+      };
+      setValueText();
+      const onInput = () => {
+        values[input.name] = Number(input.value);
+        setValueText();
+        updateText();
+        chart.update({
+          series: chartSeries(config, values, reference),
+        });
+      };
+      input.addEventListener("input", onInput);
+      listeners.push([input, onInput]);
+    }
     return cleanup;
   } catch (error) {
     cleanup();
@@ -285,16 +375,23 @@ export function getLab(id) {
   const config = configs[id];
   if (!config) return null;
 
+  const controls = normalizeControls(config.params);
+  const axes = normalizeAxes(chartAxes[id]);
   let cleanup = () => {};
   return {
     title: config.title,
     kind: "two-d",
+    controls,
+    axes,
+    describe(values) {
+      return describeConfiguredLab(config, values, axes);
+    },
     mount(container) {
       const previousCleanup = cleanup;
       cleanup = () => {};
       previousCleanup();
       try {
-        const nextCleanup = mountConfiguredLab(config, container, id);
+        const nextCleanup = mountConfiguredLab(config, container, id, controls, axes);
         cleanup = nextCleanup;
         return nextCleanup;
       } catch (error) {

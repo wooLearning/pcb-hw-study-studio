@@ -223,6 +223,7 @@ test("reader and lab styles preserve keyboard, motion, and mobile accessibility"
   );
   assert.match(css, /@media\s*\(max-width:\s*720px\)[\s\S]*?min-height:\s*44px/);
   assert.match(labCss, /\.lab-control\s+input\[type="range"\]:focus-visible\s*\{[^}]*outline:/s);
+  assert.match(labCss, /\.lab-control\s+input\[type="range"\]\s*\{[^}]*min-height:\s*44px/s);
   assert.doesNotMatch(labCss, /repeating-linear-gradient|#04100d|scanline/i);
 });
 
@@ -243,10 +244,10 @@ test("print stylesheet emits clean article content and hides interactive chrome"
 });
 
 test("the 2D Lab plot uses a high-contrast light-theme palette without glow", async () => {
-  const registry = await readFile(new URL("../app/labs/registry.js", import.meta.url), "utf8");
+  const chartShell = await readFile(new URL("../app/labs/two-d/chart-shell.js", import.meta.url), "utf8");
   const labCss = await readFile(new URL("../styles/lab.css", import.meta.url), "utf8");
   const background = labCss.match(/\.scope-frame\s*\{[^}]*background:\s*(#[0-9a-f]{6})/is)?.[1];
-  const waveform = registry.match(/ctx\.strokeStyle\s*=\s*"(#[0-9a-f]{6})";/i)?.[1];
+  const waveform = chartShell.match(/primary:\s*"(#[0-9a-f]{6})"/i)?.[1];
   const luminance = (hex) => {
     const channels = hex.slice(1).match(/.{2}/g).map((value) => {
       const channel = Number.parseInt(value, 16) / 255;
@@ -255,14 +256,15 @@ test("the 2D Lab plot uses a high-contrast light-theme palette without glow", as
     return .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2];
   };
 
-  assert.equal(background?.toLowerCase(), "#f4f7fb");
+  assert.equal(background?.toLowerCase(), "#ffffff");
   assert.equal(waveform?.toLowerCase(), "#0071e3");
   assert.ok(
     (luminance(background) + .05) / (luminance(waveform) + .05) >= 3,
     "waveform must have at least 3:1 contrast against the plotting surface",
   );
-  assert.match(registry, /ctx\.strokeStyle\s*=\s*"rgba\(29,\s*29,\s*31,\s*\.12\)"/);
-  assert.doesNotMatch(registry, /#79eeab|rgba\(121,\s*238,\s*171|shadowBlur|shadowColor/i);
+  assert.match(chartShell, /grid:\s*"#d8dde6"/i);
+  assert.match(chartShell, /comparison:\s*"#b76e00"/i);
+  assert.doesNotMatch(chartShell, /#79eeab|rgba\(121,\s*238,\s*171|shadowBlur|shadowColor/i);
 });
 
 test("print keeps Lab evidence while hiding only interactive controls", async () => {
