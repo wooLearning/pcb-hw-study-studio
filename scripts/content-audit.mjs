@@ -68,11 +68,15 @@ function hasFormulaDepth(lesson) {
 }
 
 function hasSegmentContent(segment) {
-  if (isText(segment?.text)) return true;
-  if (Array.isArray(segment?.items) && segment.items.length > 0) {
-    return segment.items.every(isText);
+  if (segment?.kind === "paragraph" || segment?.kind === "note") {
+    return isText(segment.text);
   }
-  return isText(segment?.expression) && isText(segment?.label);
+  if (segment?.kind === "bullets" || segment?.kind === "checklist") {
+    return Array.isArray(segment.items)
+      && segment.items.length > 0
+      && segment.items.every(isText);
+  }
+  return false;
 }
 
 function missingMeasurementRoles(lesson) {
@@ -114,20 +118,55 @@ export function parsePartFilter(argv, availablePartNumbers = null) {
 }
 
 export function auditCourse(parts, { partNumbers = null } = {}) {
+  if (!Array.isArray(parts) || parts.length === 0) {
+    const courseErrors = ["[course] structure: expected at least 1 Part"];
+    return { parts: [], courseErrors, errors: courseErrors };
+  }
+
   const errors = [];
+  const courseErrors = [];
   const partReports = [];
+  const partNumberOwners = new Map();
+  parts.forEach((part, partIndex) => {
+    if (!Number.isInteger(part?.number) || part.number < 1) return;
+    const partLabel = part.id ?? `part[${partIndex}]`;
+    const firstOwner = partNumberOwners.get(part.number);
+    if (firstOwner !== undefined) {
+      const error = `[course] structure: duplicate Part number ${part.number}`
+        + ` (${firstOwner}, ${partLabel})`;
+      courseErrors.push(error);
+      errors.push(error);
+    } else {
+      partNumberOwners.set(part.number, partLabel);
+    }
+  });
   const selectedParts = partNumbers === null
     ? parts
     : parts.filter((part) => partNumbers.includes(part.number));
+  if (
+    partNumbers !== null
+    && selectedParts.every((part) => !Array.isArray(part.lessons) || part.lessons.length === 0)
+  ) {
+    const error = `[course] selection: --parts=${partNumbers.join(",")} selected 0 lessons`;
+    courseErrors.push(error);
+    errors.push(error);
+  }
 
   for (const part of selectedParts) {
     const partErrorStart = errors.length;
+    const lessons = Array.isArray(part.lessons) ? part.lessons : [];
     let narrativeParagraphCount = 0;
     let visualCount = 0;
     let sourceCount = 0;
     let safetyWarningCount = 0;
 
-    for (const lesson of part.lessons) {
+    if (lessons.length === 0) {
+      errors.push(
+        `[part:${part.id ?? part.number}] structure: expected at least 1 lesson`,
+      );
+    }
+
+    for (const lesson of lessons) {
       const lessonNarrativeCount = countNarrativeParagraphs(lesson);
       const lessonVisualCount = countVisuals(lesson);
       narrativeParagraphCount += lessonNarrativeCount;
@@ -176,7 +215,7 @@ export function auditCourse(parts, { partNumbers = null } = {}) {
       }
     }
 
-    const lessonCount = part.lessons.length;
+    const lessonCount = lessons.length;
     partReports.push({
       number: part.number,
       title: part.title,
@@ -191,13 +230,14 @@ export function auditCourse(parts, { partNumbers = null } = {}) {
     });
   }
 
-  return { parts: partReports, errors };
+  return { parts: partReports, courseErrors, errors };
 }
 
 export function formatAuditReport(report) {
   const lines = ["Content depth audit"];
   let lessonCount = 0;
 
+  for (const error of report.courseErrors ?? []) lines.push(`ERROR ${error}`);
   for (const part of report.parts) {
     lessonCount += part.lessonCount;
     lines.push(

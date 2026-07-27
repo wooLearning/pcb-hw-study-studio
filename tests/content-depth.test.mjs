@@ -303,6 +303,49 @@ test("content audit requires all four structured measurement roles", () => {
   assert.deepEqual(auditCourse(auditFixture()).errors, []);
 });
 
+test("content audit refuses measurement roles on hidden, blank, or unsupported content", () => {
+  const invalidSegments = [
+    {
+      kind: "figure",
+      src: "assets/measurement.png",
+      alt: "측정 그림",
+      text: "렌더러가 무시하는 연결 설명",
+    },
+    {
+      kind: "lab",
+      id: "measurement-lab",
+      title: "측정 실험",
+      text: "렌더러가 무시하는 연결 설명",
+    },
+    {
+      kind: "equation",
+      expression: "V = IR",
+      label: "연결을 설명하지 않는 수식",
+    },
+    {
+      kind: "paragraph",
+      text: " ",
+    },
+    {
+      kind: "video",
+      text: "지원하지 않는 segment의 연결 설명",
+    },
+  ];
+
+  for (const invalidSegment of invalidSegments) {
+    const parts = auditFixture();
+    const measure = parts[0].lessons[0].blocks.find((block) => block.type === "measure");
+    measure.segments[0] = {
+      ...invalidSegment,
+      measurementRole: "connection",
+    };
+
+    assert.deepEqual(auditCourse(parts).errors, [
+      "[audit-lesson] measurement: missing structured role(s): connection",
+    ], invalidSegment.kind);
+  }
+});
+
 test("content audit reports stable per-Part depth metrics", () => {
   assert.equal(typeof contentAudit.formatAuditReport, "function");
   const parts = auditFixture();
@@ -387,6 +430,88 @@ test("content audit limits metrics and errors to selected Parts", () => {
 
   assert.deepEqual(report.errors, []);
   assert.deepEqual(report.parts.map((part) => part.number), [2]);
+});
+
+test("content audit and CLI reject an empty course", () => {
+  const report = auditCourse([]);
+
+  assert.deepEqual(report.errors, [
+    "[course] structure: expected at least 1 Part",
+  ]);
+  assert.match(
+    contentAudit.formatAuditReport(report),
+    /ERROR \[course\] structure: expected at least 1 Part/,
+  );
+
+  const stdout = [];
+  const status = contentAudit.runContentAuditCli([], {
+    parts: [],
+    write: (message) => stdout.push(message),
+    writeError: assert.fail,
+  });
+  assert.equal(status, 1);
+  assert.match(stdout.join("\n"), /FAIL: 0 lesson\(s\), 1 error\(s\)/);
+});
+
+test("content audit and CLI reject a Part without lessons", () => {
+  const parts = auditFixture();
+  parts[0].lessons = [];
+
+  const report = auditCourse(parts);
+
+  assert.deepEqual(report.errors, [
+    "[part:audit-part] structure: expected at least 1 lesson",
+  ]);
+  assert.deepEqual(report.parts[0].errors, report.errors);
+  assert.match(
+    contentAudit.formatAuditReport(report),
+    /Part 01 감사 Part .* errors 1\nERROR \[part:audit-part\] structure:/,
+  );
+
+  const status = contentAudit.runContentAuditCli([], {
+    parts,
+    write: () => {},
+    writeError: assert.fail,
+  });
+  assert.equal(status, 1);
+});
+
+test("content audit rejects a filter that selects zero lessons", () => {
+  const report = auditCourse(auditFixture(), { partNumbers: [99] });
+
+  assert.deepEqual(report.parts, []);
+  assert.deepEqual(report.errors, [
+    "[course] selection: --parts=99 selected 0 lessons",
+  ]);
+  assert.match(
+    contentAudit.formatAuditReport(report),
+    /ERROR \[course\] selection: --parts=99 selected 0 lessons/,
+  );
+});
+
+test("content audit and CLI reject duplicate positive Part numbers", () => {
+  const parts = auditFixture();
+  const duplicate = structuredClone(parts[0]);
+  duplicate.id = "audit-part-duplicate";
+  duplicate.title = "중복 번호 Part";
+  duplicate.lessons[0].id = "audit-lesson-duplicate";
+  parts.push(duplicate);
+
+  const report = auditCourse(parts);
+
+  assert.deepEqual(report.errors, [
+    "[course] structure: duplicate Part number 1 (audit-part, audit-part-duplicate)",
+  ]);
+  assert.deepEqual(report.courseErrors, report.errors);
+  assert.match(
+    contentAudit.formatAuditReport(report),
+    /ERROR \[course\] structure: duplicate Part number 1/,
+  );
+  assert.equal(contentAudit.runContentAuditCli([], {
+    parts,
+    write: () => {},
+    writeError: assert.fail,
+  }), 1);
 });
 
 test("current content CLI exits one with selected Part metrics and actionable lesson IDs", () => {

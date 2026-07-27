@@ -155,6 +155,53 @@ test("validateCourse rejects malformed formula and measurement depth fields", ()
   assert.deepEqual(validateCourse(valid), []);
 });
 
+test("validateCourse limits measurementRole to rendered narrative segment kinds", () => {
+  const invalidSegments = [
+    {
+      kind: "equation",
+      expression: "V = IR",
+      label: "옴의 법칙",
+      measurementRole: "connection",
+    },
+    {
+      kind: "figure",
+      src: "measurement.svg",
+      alt: "측정 그림",
+      measurementRole: "settings",
+    },
+    {
+      kind: "lab",
+      id: "measurement-lab",
+      title: "측정 실험",
+      measurementRole: "observation",
+    },
+  ];
+
+  for (const segment of invalidSegments) {
+    const broken = structuredClone(sampleCourse);
+    broken[0].lessons[0].blocks[0].segments = [segment];
+    assert.ok(
+      validateCourse(broken).some((error) => error.includes("measurementRole")),
+      segment.kind,
+    );
+  }
+
+  const validSegments = [
+    { kind: "paragraph", text: "프로브를 연결한다." },
+    { kind: "bullets", items: ["대역폭을 제한한다."] },
+    { kind: "checklist", items: ["관찰값을 기록한다."] },
+    { kind: "note", text: "접지 루프 오차를 기록한다." },
+  ];
+  for (const [index, segment] of validSegments.entries()) {
+    const valid = structuredClone(sampleCourse);
+    valid[0].lessons[0].blocks[0].segments = [{
+      ...segment,
+      measurementRole: ["connection", "settings", "observation", "uncertainty"][index],
+    }];
+    assert.deepEqual(validateCourse(valid), [], segment.kind);
+  }
+});
+
 test("validateCourse rejects unsupported and malformed segment values", () => {
   for (const segments of [
     [],
@@ -219,6 +266,19 @@ test("validateCourse reports duplicate lesson IDs and malformed blocks", () => {
   assert.ok(errors.some((error) => error.includes("duplicate lesson id")));
   assert.ok(errors.some((error) => error.includes("block type")));
   assert.ok(errors.some((error) => error.includes("block body")));
+});
+
+test("validateCourse rejects duplicate positive Part numbers", () => {
+  const broken = structuredClone(sampleCourse);
+  const duplicate = structuredClone(broken[0]);
+  duplicate.id = "duplicate-foundations";
+  duplicate.title = "중복 번호 Part";
+  duplicate.lessons[0].id = "duplicate-lesson";
+  broken.push(duplicate);
+
+  assert.ok(
+    validateCourse(broken).some((error) => error.includes('duplicate part number "1"')),
+  );
 });
 
 test("validateCourse rejects empty course data", () => {

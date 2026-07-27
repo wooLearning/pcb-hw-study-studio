@@ -14,6 +14,12 @@ const measurementRoles = new Set([
   "observation",
   "uncertainty",
 ]);
+const measurementRoleSegmentKinds = new Set([
+  "paragraph",
+  "bullets",
+  "checklist",
+  "note",
+]);
 
 const isObject = (value) => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
@@ -104,6 +110,14 @@ function validateSegment(segment, path, errors) {
       `${path}: measurementRole must be connection, settings, observation, or uncertainty`,
     );
   }
+  if (
+    segment.measurementRole !== undefined
+    && !measurementRoleSegmentKinds.has(segment.kind)
+  ) {
+    errors.push(
+      `${path}: measurementRole is only supported on paragraph, bullets, checklist, or note segments`,
+    );
+  }
 }
 
 export function validateCourse(parts) {
@@ -113,6 +127,7 @@ export function validateCourse(parts) {
   }
 
   const partIds = new Set();
+  const partNumbers = new Set();
   const lessonIds = new Set();
 
   parts.forEach((part, partIndex) => {
@@ -121,7 +136,11 @@ export function validateCourse(parts) {
     if (!Number.isInteger(part?.number) || part.number < 1) errors.push(`${path}: part number must be a positive integer`);
     if (!isText(part?.title)) errors.push(`${path}: part title is required`);
     if (partIds.has(part?.id)) errors.push(`${path}: duplicate part id "${part.id}"`);
+    if (partNumbers.has(part?.number)) {
+      errors.push(`${path}: duplicate part number "${part.number}"`);
+    }
     partIds.add(part?.id);
+    if (Number.isInteger(part?.number) && part.number > 0) partNumbers.add(part.number);
 
     if (!Array.isArray(part?.lessons) || part.lessons.length === 0) {
       errors.push(`${path}: lessons must be a non-empty array`);
