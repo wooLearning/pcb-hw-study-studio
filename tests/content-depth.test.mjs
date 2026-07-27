@@ -918,6 +918,249 @@ test("Part 07-09 attach primary sources to material, loss, and control-loop clai
   }
 });
 
+test("Part 10-12 import the shared structured lesson DSL without local copies", async () => {
+  for (const file of [
+    "../course/part-10-emc.js",
+    "../course/part-11-measurement.js",
+    "../course/part-12-verification.js",
+  ]) {
+    const source = await readFile(new URL(file, import.meta.url), "utf8");
+    assert.match(source, /from "\.\/helpers\.js"/, file);
+    for (const name of [
+      "withVisibleBody",
+      "narrative",
+      "formulaBlock",
+      "pcbBlock",
+      "measurementBlock",
+      "failureBlock",
+      "checkpointBlock",
+    ]) {
+      assert.doesNotMatch(
+        source,
+        new RegExp(String.raw`const ${name}\s*=`),
+        `${file} ${name}`,
+      );
+    }
+    for (const imported of [
+      "narrative",
+      "formulaBlock",
+      "pcbBlock",
+      "measurementBlock",
+      "failureBlock",
+      "checkpointBlock",
+    ]) {
+      assert.match(
+        source,
+        new RegExp(
+          String.raw`import[\s\S]*?\b${imported}\b[\s\S]*?from "\.\/helpers\.js"`,
+        ),
+        `${file} imports ${imported}`,
+      );
+    }
+  }
+});
+
+test("Part 11-12 lessons carry explicit situation-specific safety guidance", () => {
+  for (const lesson of [...part11.lessons, ...part12.lessons]) {
+    assert.ok(
+      Array.isArray(lesson.safety) && lesson.safety.length >= 1,
+      `${lesson.id} safety`,
+    );
+    assert.ok(
+      lesson.safety.every((warning) =>
+        /전원|접지|정격|에너지|고전압|감전|단락|과열|ESD|보호구역|방전|연결|프로브|CAT/i.test(warning)),
+      `${lesson.id} safety must name a concrete hazard or control`,
+    );
+  }
+});
+
+test("EMC lessons distinguish mechanisms, boundaries, and formal compliance", () => {
+  const sourcePath = [
+    visibleBlockText("source-path-victim", "principle"),
+    visibleBlockText("source-path-victim", "pcb"),
+  ].join(" ");
+  assert.match(sourcePath, /방출[^.]*(내성|immunity)/i);
+  assert.match(sourcePath, /(차동|differential)[^.]*(공통|common)/i);
+  assert.match(sourcePath, /소스[^.]*(결합 경로|경로)[^.]*(피해원|victim)/i);
+  assert.match(sourcePath, /(경계|boundary)[^.]*(완화|필터|차단)/i);
+
+  const coupling = [
+    visibleBlockText("coupling-mechanisms", "principle"),
+    visibleBlockText("coupling-mechanisms", "formula"),
+  ].join(" ");
+  assert.match(coupling, /C[^.]*(dv\/dt|dV\/dt)/i);
+  assert.match(coupling, /M[^.]*(di\/dt|dI\/dt)/i);
+  assert.match(coupling, /(근접장|near field)[^.]*(원거리장|far field)/i);
+  assert.match(coupling, /(장 임피던스|field impedance)[^.]*(소스|기하|거리|주파수)/i);
+
+  const modes = [
+    visibleBlockText("common-differential", "principle"),
+    visibleBlockText("common-differential", "failure"),
+  ].join(" ");
+  assert.match(modes, /(불균형|비대칭)[^.]*(모드 변환|공통모드)/);
+  assert.match(modes, /차동[^.]*(EMI|방사)[^.]*(없애|제거|보장)[^.]*않/i);
+
+  const shielding = [
+    visibleBlockText("shielding-filtering", "principle"),
+    visibleBlockText("shielding-filtering", "pcb"),
+    visibleBlockText("shielding-filtering", "failure"),
+  ].join(" ");
+  assert.match(shielding, /(360°|피그테일|pigtail)[^.]*(주파수|파장|고주파)/i);
+  assert.match(shielding, /(필터|feedthrough|피드스루)[^.]*(경계|커넥터)/i);
+  assert.match(shielding, /(X|Y)[ -]?커패시터[^.]*(안전|규격|인증)/i);
+
+  const precompliance = [
+    visibleBlockText("precompliance", "answer"),
+    visibleBlockText("precompliance", "principle"),
+    visibleBlockText("precompliance", "failure"),
+  ].join(" ");
+  assert.match(precompliance, /(제품|환경)[^.]*(표준|규격)[^.]*(선정|선택)/);
+  assert.match(precompliance, /(RBW|분해능 대역폭)[^.]*(detector|검출기)[^.]*(dwell|체류)/i);
+  assert.match(precompliance, /프리컴플라이언스[^.]*(인증|적합성)[^.]*(보증|대체)[^.]*않/);
+});
+
+test("oscilloscope lessons preserve loading, sampling, and floating-measurement limits", () => {
+  const chain = [
+    visibleBlockText("scope-chain", "principle"),
+    visibleBlockText("scope-chain", "measure"),
+  ].join(" ");
+  assert.match(chain, /DUT[^.]*(프로브|accessory)[^.]*(프론트엔드|감쇠기)[^.]*(ADC)[^.]*(DSP|표시)/i);
+  assert.match(chain, /(부하|loading)[^.]*(동적 범위|dynamic range)[^.]*(노이즈|noise)/i);
+
+  const bandwidth = [
+    visibleBlockText("bandwidth-sampling", "principle"),
+    visibleBlockText("bandwidth-sampling", "formula"),
+    visibleBlockText("bandwidth-sampling", "failure"),
+  ].join(" ");
+  assert.match(bandwidth, /-3 dB/);
+  assert.match(bandwidth, /(가우시안|단일극)[^.]*(상승시간|rise time)/i);
+  assert.match(bandwidth, /Nyquist[^.]*(대역 제한|band-limit)/i);
+  assert.match(bandwidth, /(2배|2×|2\s*f)[^.]*(파형 충실도|waveform fidelity)[^.]*(충분|보장)[^.]*않/i);
+
+  const probe = [
+    visibleBlockText("probe-grounding", "principle"),
+    visibleBlockText("probe-grounding", "measure"),
+    visibleBlockText("probe-grounding", "failure"),
+    ...(lessonById.get("probe-grounding")?.safety ?? []),
+  ].join(" ");
+  assert.match(probe, /(보호접지|protective earth)[^.]*(절대|never)[^.]*(해제|제거|띄우)[^.]*않/i);
+  assert.match(probe, /(접지 클립|ground clip)[^.]*(대지 기준|earth-referenced)[^.]*(DUT|회로)[^.]*(GND|접지)/i);
+  assert.match(probe, /(부유|floating|고측|high-side)[^.]*(차동|절연)[^.]*(프로브|채널)[^.]*(CAT|공통모드|차동모드|working voltage|동작 전압)/i);
+  assert.match(probe, /CMRR[^.]*(주파수|frequency)/i);
+
+  const fft = [
+    visibleBlockText("sampling-fft", "principle"),
+    visibleBlockText("sampling-fft", "measure"),
+    visibleBlockText("sampling-fft", "failure"),
+  ].join(" ");
+  assert.match(fft, /(sample rate|샘플률|시간축)[^.]*(바꾸|변경)[^.]*(alias|에일리어스)/i);
+  assert.match(fft, /Δf\s*=\s*f_s\/N\s*=\s*1\/T/);
+  assert.match(fft, /(스코프|오실로스코프)[^.]*(FFT)[^.]*(적합성|컴플라이언스|인증)[^.]*(아니|대체|보장)/i);
+
+  const uncertainty = [
+    visibleBlockText("noise-uncertainty", "principle"),
+    visibleBlockText("noise-uncertainty", "formula"),
+    visibleBlockText("noise-uncertainty", "measure"),
+  ].join(" ");
+  assert.match(uncertainty, /(독립|비상관)[^.]*(1\/√N|sqrt\\(N\\)|제곱근)/i);
+  assert.match(uncertainty, /(정확도|accuracy)[^.]*(정밀도|precision)[^.]*(분해능|resolution)[^.]*(불확도|uncertainty)/i);
+  assert.match(uncertainty, /(불확도 예산|uncertainty budget)/i);
+});
+
+test("verification lessons reject unsafe shortcuts and preserve failure evidence", () => {
+  const prePower = [
+    visibleBlockText("pre-power", "principle"),
+    visibleBlockText("pre-power", "measure"),
+    visibleBlockText("pre-power", "failure"),
+  ].join(" ");
+  assert.match(prePower, /(커패시터|capacitor)[^.]*(충전|시간)[^.]*(저항|resistance)/i);
+  assert.match(prePower, /(다이오드|diode)[^.]*(경로|path)/i);
+  assert.match(prePower, /(단일|보편|universal)[^.]*(저항|resistance)[^.]*(임계|기준|threshold)[^.]*(없|아니)/i);
+
+  const bringup = [
+    visibleBlockText("controlled-bringup", "principle"),
+    visibleBlockText("controlled-bringup", "formula"),
+    visibleBlockText("controlled-bringup", "failure"),
+  ].join(" ");
+  assert.match(bringup, /(전류 제한|current limit)[^.]*(돌입|inrush)[^.]*(높|허용)/i);
+  assert.match(bringup, /(전류 제한|current limit)[^.]*(에너지|손상)[^.]*(낮|제한)/i);
+  assert.match(bringup, /(역전원|backfeed|reverse power)/i);
+
+  const esd = [
+    visibleBlockText("esd-eos", "principle"),
+    visibleBlockText("esd-eos", "failure"),
+  ].join(" ");
+  assert.match(esd, /(HBM|CDM)[^.]*(IEC 61000-4-2|시스템)/i);
+  assert.match(esd, /ESD[^.]*(EOS)[^.]*(부분집합|같지|구분)/i);
+  assert.match(esd, /(absolute maximum|절대 최대)[^.]*(주입 전류|injection current)/i);
+  assert.match(esd, /(증거|evidence)[^.]*(보존|preserv)/i);
+
+  const thermal = [
+    visibleBlockText("thermal-derating", "answer"),
+    visibleBlockText("thermal-derating", "principle"),
+    visibleBlockText("thermal-derating", "failure"),
+  ].join(" ");
+  assert.match(thermal, /(권장 동작|recommended operating)[^.]*(절대 최대|absolute maximum)/i);
+  assert.match(thermal, /(θ|theta|Ψ|psi)[^.]*(보드|환경|시험 조건)/i);
+  assert.match(thermal, /(정격저감|derating)[^.]*(제품|프로젝트|임무|mission)[^.]*(특정|조건)/i);
+
+  const debug = [
+    visibleBlockText("debug-loop", "principle"),
+    visibleBlockText("debug-loop", "measure"),
+    visibleBlockText("debug-loop", "failure"),
+  ].join(" ");
+  assert.match(debug, /관찰[^.]*(가설)[^.]*(구별 실험|판별 실험)[^.]*(결과)[^.]*(갱신|업데이트)/);
+  assert.match(debug, /(상관|correlation)[^.]*(근본 원인|root cause)[^.]*(아니|증명)[^.]*않/i);
+  assert.match(debug, /(보드 리비전|revision)[^.]*(펌웨어|firmware)[^.]*(원시 파형|raw waveform|증거)/i);
+});
+
+test("Part 10-12 attach traceable official sources with exact metadata", () => {
+  const sourceByUrl = new Map(
+    [...part10.lessons, ...part11.lessons, ...part12.lessons]
+      .flatMap((lesson) => lesson.sources ?? [])
+      .map((source) => [source.url, source]),
+  );
+  const expectedMetadata = [
+    [
+      "https://www.ti.com/lit/an/scaa082a/scaa082a.pdf",
+      "Texas Instruments SCAA082A — High-Speed Layout Guidelines",
+      "manufacturer-application-note",
+    ],
+    [
+      "https://www.analog.com/media/en/training-seminars/tutorials/MT-095.pdf",
+      "Analog Devices MT-095 — EMI, RFI, and Shielding Concepts",
+      "manufacturer-tutorial",
+    ],
+    [
+      "https://www.tek.com/en/documents/primer/evaluating-oscilloscopes",
+      "Tektronix — Evaluating Oscilloscope Bandwidth, Sample Rate, and Key Specifications",
+      "instrument-vendor-primer",
+    ],
+    [
+      "https://www.tek.com/en/documents/technical-brief/floating-oscilloscope-measurements-and-operator-protection",
+      "Tektronix — Floating Oscilloscope Measurements and Operator Protection",
+      "instrument-vendor-technical-brief",
+    ],
+    [
+      "https://www.ti.com/lit/an/slaa530b/slaa530b.pdf",
+      "Texas Instruments SLAA530B — MSP430 System-Level ESD Considerations",
+      "manufacturer-application-note",
+    ],
+    [
+      "https://www.ti.com/lit/an/slua844b/slua844b.pdf",
+      "Texas Instruments SLUA844B — How to Properly Evaluate Junction Temperature with Thermal Metrics",
+      "manufacturer-application-note",
+    ],
+  ];
+
+  for (const [url, title, kind] of expectedMetadata) {
+    const source = sourceByUrl.get(url);
+    assert.ok(source, `source metadata exists for ${url}`);
+    assert.equal(source.title, title, `${url} title`);
+    assert.equal(source.kind, kind, `${url} kind`);
+  }
+});
+
 test("Part 04-06 state the critical model limits used in hardware work", () => {
   const resonance = [
     visibleBlockText("rlc-resonance", "principle"),
