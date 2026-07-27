@@ -73,7 +73,36 @@ function validateSeries(series) {
     ) {
       throw new TypeError("Chart series require a label, role, and sample function");
     }
+    if (entry.sampling !== undefined) validateSampling(entry.sampling);
   }
+}
+
+function validateSampling(sampling) {
+  const {
+    segmentsPerPixel = 1.25,
+    minSegments = 64,
+    maxSegments = 4096,
+  } = sampling ?? {};
+  if (!Number.isFinite(segmentsPerPixel) || segmentsPerPixel <= 0 || segmentsPerPixel > 16) {
+    throw new RangeError("Chart sampling segmentsPerPixel must be between 0 and 16");
+  }
+  if (!Number.isInteger(minSegments) || minSegments < 32 || minSegments > 8192) {
+    throw new RangeError("Chart sampling minSegments must be between 32 and 8192");
+  }
+  if (!Number.isInteger(maxSegments) || maxSegments < 32 || maxSegments > 8192) {
+    throw new RangeError("Chart sampling maxSegments must be between 32 and 8192");
+  }
+  if (minSegments > maxSegments) {
+    throw new RangeError("Chart sampling minSegments cannot exceed maxSegments");
+  }
+}
+
+function segmentCount(entry, plotWidth) {
+  const sampling = entry.sampling ?? {};
+  const segmentsPerPixel = sampling.segmentsPerPixel ?? 1.25;
+  const minSegments = sampling.minSegments ?? 64;
+  const maxSegments = sampling.maxSegments ?? 4096;
+  return Math.min(maxSegments, Math.max(minSegments, Math.ceil(plotWidth * segmentsPerPixel)));
 }
 
 function axisTitle(axis) {
@@ -104,13 +133,50 @@ function orderedSeries(series) {
   });
 }
 
-function drawGridAndAxes(ctx, geometry, axes) {
+function measuredTextWidth(ctx, label) {
+  const measured = ctx.measureText?.(label)?.width;
+  return Number.isFinite(measured) ? measured : Math.max(7, label.length * 7);
+}
+
+function visibleXTicks(ctx, geometry, axis) {
+  const entries = axis.ticks.values.map((value) => {
+    const label = String(axis.ticks.format(value));
+    const width = measuredTextWidth(ctx, label);
+    return {
+      label,
+      left: geometry.xAt(value) - width / 2,
+      right: geometry.xAt(value) + width / 2,
+      value,
+      width,
+      x: geometry.xAt(value),
+    };
+  });
+  if (entries.length <= 2) return entries;
+
+  const minimumGap = 10;
+  const first = entries[0];
+  const last = entries.at(-1);
+  const visible = [first];
+  for (const candidate of entries.slice(1, -1)) {
+    const previous = visible.at(-1);
+    if (
+      candidate.left - previous.right >= minimumGap
+      && last.left - candidate.right >= minimumGap
+    ) {
+      visible.push(candidate);
+    }
+  }
+  visible.push(last);
+  return visible;
+}
+
+function drawGridAndAxes(ctx, geometry, axes, xTicks) {
   const { margin, plotWidth, plotHeight, xAt, yAt } = geometry;
   ctx.setLineDash([]);
   ctx.strokeStyle = PALETTE.grid;
   ctx.lineWidth = 1;
-  for (const tick of axes.x.ticks.values) {
-    const x = xAt(tick);
+  for (const tick of xTicks) {
+    const x = xAt(tick.value);
     ctx.beginPath();
     ctx.moveTo(x, margin.top);
     ctx.lineTo(x, margin.top + plotHeight);
@@ -133,7 +199,7 @@ function drawGridAndAxes(ctx, geometry, axes) {
   ctx.stroke();
 }
 
-function drawTicksAndTitles(ctx, geometry, axes) {
+function drawTicksAndTitles(ctx, geometry, axes, xTicks) {
   const {
     height,
     margin,
@@ -146,8 +212,8 @@ function drawTicksAndTitles(ctx, geometry, axes) {
   ctx.font = "11px system-ui, sans-serif";
   ctx.textBaseline = "top";
   ctx.textAlign = "center";
-  for (const tick of axes.x.ticks.values) {
-    ctx.fillText(axes.x.ticks.format(tick), xAt(tick), margin.top + plotHeight + 7);
+  for (const tick of xTicks) {
+    ctx.fillText(tick.label, tick.x, margin.top + plotHeight + 7);
   }
   ctx.textBaseline = "middle";
   ctx.textAlign = "right";
@@ -169,13 +235,14 @@ function drawTicksAndTitles(ctx, geometry, axes) {
 
 function drawCurve(ctx, geometry, axis, entry) {
   const style = SERIES_STYLE[entry.role];
+  const segments = segmentCount(entry, geometry.plotWidth);
   ctx.strokeStyle = style.color;
   ctx.lineWidth = style.lineWidth;
   ctx.setLineDash(style.dash);
   ctx.beginPath();
   let drawing = false;
-  for (let point = 0; point <= 160; point += 1) {
-    const x = valueAtPosition(axis, point / 160);
+  for (let point = 0; point <= segments; point += 1) {
+    const x = valueAtPosition(axis, point / segments);
     const y = entry.sample(x);
     const px = geometry.xAt(x);
     const py = geometry.yAt(y);
@@ -252,8 +319,10 @@ function drawChart(ctx, width, height, axes, series) {
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = PALETTE.background;
   ctx.fillRect(0, 0, width, height);
-  drawGridAndAxes(ctx, geometry, axes);
-  drawTicksAndTitles(ctx, geometry, axes);
+  ctx.font = "11px system-ui, sans-serif";
+  const xTicks = visibleXTicks(ctx, geometry, axes.x);
+  drawGridAndAxes(ctx, geometry, axes, xTicks);
+  drawTicksAndTitles(ctx, geometry, axes, xTicks);
 
   ctx.save();
   ctx.beginPath();

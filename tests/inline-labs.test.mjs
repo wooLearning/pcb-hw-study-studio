@@ -122,6 +122,7 @@ function makeChartHarness({ width = 400, height = 240, context = undefined } = {
     strokes: [],
     strokeRecords: [],
     texts: [],
+    textRecords: [],
     transforms: [],
     arcs: [],
     observed: [],
@@ -163,6 +164,7 @@ function makeChartHarness({ width = 400, height = 240, context = undefined } = {
     restore() {},
     translate() {},
     rotate() {},
+    measureText(text) { return { width: String(text).length * 7 }; },
     stroke() {
       state.strokes.push(this.strokeStyle);
       state.strokeRecords.push({
@@ -171,7 +173,10 @@ function makeChartHarness({ width = 400, height = 240, context = undefined } = {
         path: this._path.map((item) => [...item]),
       });
     },
-    fillText(text) { state.texts.push(String(text)); },
+    fillText(text, ...position) {
+      state.texts.push(String(text));
+      state.textRecords.push({ text: String(text), position });
+    },
   } : context;
   const canvas = {
     width: 0,
@@ -375,6 +380,20 @@ test("RLC natural response starts at the charged-capacitor voltage with zero ini
   assert.ok(Math.abs((response.sample(deltaNs) - response.sample(0)) / deltaNs) < 1e-3);
 });
 
+test("RLC readout names f0 and distinguishes under, critical, and overdamped behavior", () => {
+  const lab = getLab("rlc-response");
+  const under = lab.describe({ l: 10, c: 25, r: 0.5 });
+  const criticalResistance = 2 * Math.sqrt((25e-9) / (100e-12));
+  const critical = lab.describe({ l: 25, c: 100, r: criticalResistance });
+  const over = lab.describe({ l: 1, c: 200, r: 50 });
+
+  assert.match(under, /고유 주파수 f₀/);
+  assert.match(under, /부족감쇠.*링잉 가능/);
+  assert.match(critical, /임계감쇠.*비진동 경계/);
+  assert.match(over, /과감쇠.*링잉 없음/);
+  assert.doesNotMatch(over.split("기준:")[0], /공진 주파수|링잉 가능/);
+});
+
 test("alias chart produces exact DC, Nyquist, and folded physical frequencies", () => {
   const lab = getLab("aliasing");
   const primary = (values) => lab.chart(values).series.find(({ role }) => role === "primary");
@@ -474,8 +493,8 @@ test("chart shell maps physical linear and logarithmic domains and formats their
   });
 
   assert.equal(sampledX[0], 1);
-  assert.ok(Math.abs(sampledX[160] - 1000) < 1e-9);
-  assert.ok(sampledX.slice(0, 161).some((value) => Math.abs(value - 10) < 0.2), "log sampling crosses a decade");
+  assert.ok(Math.abs(sampledX.at(-2) - 1000) < 1e-9);
+  assert.ok(sampledX.slice(0, -1).some((value) => Math.abs(value - 10) < 0.2), "log sampling crosses a decade");
   assert.ok(state.texts.includes("주파수 (kHz)"));
   assert.ok(state.texts.includes("이득 (dB)"));
   for (const tick of ["-10", "10", "100", "1000", "30"]) {
@@ -490,6 +509,174 @@ test("chart shell maps physical linear and logarithmic domains and formats their
   assert.ok(Math.abs(firstPoint[2] - 84) < 1e-9, "20 dB maps within the physical -10…30 dB domain");
 
   shell.dispose();
+});
+
+test("RLC adaptive sampling preserves the fastest allowed waveform in actual drawn points", () => {
+  const lab = getLab("rlc-response");
+  const values = { l: 1, c: 1, r: 0.5 };
+  const chart = lab.chart(values);
+  const primaryModel = chart.series.find(({ role }) => role === "primary");
+  const inductance = values.l * 1e-9;
+  const capacitance = values.c * 1e-12;
+  const alpha = values.r / (2 * inductance);
+  const omega0 = 1 / Math.sqrt(inductance * capacitance);
+  const dampedHz = Math.sqrt(omega0 ** 2 - alpha ** 2) / (2 * Math.PI);
+  const cycles = dampedHz * 20e-9;
+
+  assert.ok(primaryModel.sampling, "RLC primary exposes adaptive sampling metadata");
+  assert.ok(primaryModel.sampling.minSegments >= Math.ceil(cycles * 16));
+  assert.ok(primaryModel.sampling.minSegments >= Math.ceil(cycles * 24));
+  assert.equal(primaryModel.sampling.maxSegments, 4096);
+
+  const first = makeChartHarness({ width: 320, height: 240 });
+  const firstShell = createChartShell({
+    canvas: first.canvas,
+    environment: first.environment,
+    ...chart,
+  });
+  const primaryStroke = first.state.strokeRecords.find(
+    (record) => record.color === "#0071e3" && record.path.length > 100,
+  );
+  const points = primaryStroke.path
+    .filter(([command]) => command === "M" || command === "L")
+    .map(([, x, y]) => ({ x, y }));
+  const segmentCount = points.length - 1;
+  assert.ok(segmentCount >= Math.ceil(cycles * 24), "at least 24 segments per damped cycle");
+  assert.ok(segmentCount <= 4096, "sampling stays inside the performance cap");
+
+  const modelYFromPixel = (pixelY) => {
+    const normalized = 1 - (pixelY - 46) / 152;
+    return -1 + normalized * 2;
+  };
+  let cursor = 0;
+  let maximumError = 0;
+  for (let index = 0; index <= 800; index += 1) {
+    const timeNs = (20 * index) / 800;
+    const pixelX = 56 + (246 * timeNs) / 20;
+    while (cursor + 1 < points.length - 1 && points[cursor + 1].x < pixelX) cursor += 1;
+    const left = points[cursor];
+    const right = points[cursor + 1];
+    const ratio = (pixelX - left.x) / (right.x - left.x);
+    const drawnY = modelYFromPixel(left.y + ratio * (right.y - left.y));
+    maximumError = Math.max(maximumError, Math.abs(drawnY - primaryModel.sample(timeNs)));
+  }
+  assert.ok(maximumError < 0.03, `polyline/model error ${maximumError}`);
+
+  const second = makeChartHarness({ width: 320, height: 240 });
+  const secondShell = createChartShell({
+    canvas: second.canvas,
+    environment: second.environment,
+    ...lab.chart(values),
+  });
+  const secondPrimary = second.state.strokeRecords.find(
+    (record) => record.color === "#0071e3" && record.path.length > 100,
+  );
+  assert.deepEqual(secondPrimary.path, primaryStroke.path, "drawn waveform is deterministic");
+
+  firstShell.dispose();
+  secondShell.dispose();
+});
+
+test("chart shell validates adaptive sampling metadata and enforces its safe cap", () => {
+  const { canvas, environment, state } = makeChartHarness();
+  assert.throws(
+    () => createChartShell({
+      canvas,
+      environment,
+      axes: {
+        x: {
+          label: "시간",
+          unit: "ns",
+          domain: [0, 1],
+          scale: "linear",
+          ticks: { values: [0, 1], format: String },
+        },
+        y: {
+          label: "전압",
+          unit: "V",
+          domain: [0, 1],
+          scale: "linear",
+          ticks: { values: [0, 1], format: String },
+        },
+      },
+      series: [{
+        label: "현재",
+        role: "primary",
+        sample: (x) => x,
+        sampling: { segmentsPerPixel: 1, minSegments: 64, maxSegments: 100000 },
+      }],
+    }),
+    { name: "RangeError", message: "Chart sampling maxSegments must be between 32 and 8192" },
+  );
+  assert.equal(state.mediaAdds, 0);
+});
+
+test("narrow logarithmic axes decimate labels without losing aligned endpoint grid lines", () => {
+  const axes = {
+    x: {
+      label: "주파수",
+      unit: "MHz",
+      domain: [0.001, 1000],
+      scale: "log",
+      ticks: {
+        values: [0.001, 0.01, 0.1, 1, 10, 100, 1000],
+        format: String,
+      },
+    },
+    y: {
+      label: "임피던스",
+      unit: "Ω",
+      domain: [0.01, 100],
+      scale: "log",
+      ticks: { values: [0.01, 1, 100], format: String },
+    },
+  };
+  const series = [{
+    label: "현재",
+    role: "primary",
+    sample: () => 1,
+    sampling: { segmentsPerPixel: 1, minSegments: 64, maxSegments: 4096 },
+  }];
+  const narrow = makeChartHarness({ width: 320, height: 240 });
+  const narrowShell = createChartShell({
+    canvas: narrow.canvas,
+    environment: narrow.environment,
+    axes,
+    series,
+  });
+  const narrowLabels = narrow.state.textRecords.filter(({ position }) => position[1] === 205);
+  assert.equal(narrowLabels[0].text, "0.001");
+  assert.equal(narrowLabels.at(-1).text, "1000");
+  assert.ok(narrowLabels.length < axes.x.ticks.values.length);
+  for (let index = 1; index < narrowLabels.length; index += 1) {
+    const previous = narrowLabels[index - 1];
+    const current = narrowLabels[index];
+    const previousRight = previous.position[0] + previous.text.length * 3.5;
+    const currentLeft = current.position[0] - current.text.length * 3.5;
+    assert.ok(currentLeft - previousRight >= 10, "narrow labels do not overlap");
+  }
+  const verticalGridX = narrow.state.strokeRecords
+    .filter(({ color, path }) => (
+      color === "#d8dde6"
+      && path.length === 2
+      && path[0][2] === 46
+      && path[1][2] === 198
+    ))
+    .map(({ path }) => path[0][1]);
+  assert.deepEqual(verticalGridX, narrowLabels.map(({ position }) => position[0]));
+
+  const wide = makeChartHarness({ width: 800, height: 240 });
+  const wideShell = createChartShell({
+    canvas: wide.canvas,
+    environment: wide.environment,
+    axes,
+    series,
+  });
+  const wideLabels = wide.state.textRecords.filter(({ position }) => position[1] === 205);
+  assert.deepEqual(wideLabels.map(({ text }) => text), axes.x.ticks.values.map(String));
+
+  narrowShell.dispose();
+  wideShell.dispose();
 });
 
 test("chart shell rejects invalid log domains before acquiring lifecycle resources", () => {

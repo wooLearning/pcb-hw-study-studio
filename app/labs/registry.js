@@ -27,13 +27,35 @@ const logAxis = (label, unit, domain, values, digits = 3) => ({
   ticks: tick(values, digits),
 });
 
-function rlcNaturalResponse({ l, c, r }) {
+function rlcCharacteristics({ l, c, r }) {
   const inductance = l * 1e-9;
   const capacitance = c * 1e-12;
   const omega0 = 1 / Math.sqrt(inductance * capacitance);
   const alpha = r / (2 * inductance);
   const underdamped = omega0 ** 2 - alpha ** 2;
   const criticalTolerance = omega0 ** 2 * 1e-12;
+  const regime = underdamped > criticalTolerance
+    ? "underdamped"
+    : underdamped < -criticalTolerance
+      ? "overdamped"
+      : "critical";
+  return {
+    alpha,
+    criticalTolerance,
+    dampedHz: regime === "underdamped" ? Math.sqrt(underdamped) / (2 * Math.PI) : 0,
+    omega0,
+    regime,
+    underdamped,
+  };
+}
+
+function rlcNaturalResponse(values) {
+  const {
+    alpha,
+    criticalTolerance,
+    omega0,
+    underdamped,
+  } = rlcCharacteristics(values);
   if (underdamped > criticalTolerance) {
     const omegaD = Math.sqrt(underdamped);
     return (timeNs) => {
@@ -58,6 +80,19 @@ function rlcNaturalResponse({ l, c, r }) {
     const time = timeNs * 1e-9;
     return slowCoefficient * Math.exp(slowPole * time)
       + fastCoefficient * Math.exp(fastPole * time);
+  };
+}
+
+function rlcSampling(values, axes) {
+  const characteristics = rlcCharacteristics(values);
+  const frequency = characteristics.regime === "underdamped"
+    ? characteristics.dampedHz
+    : characteristics.omega0 / (2 * Math.PI);
+  const durationSeconds = (axes.x.domain[1] - axes.x.domain[0]) * 1e-9;
+  return {
+    segmentsPerPixel: 1.25,
+    minSegments: Math.min(4096, Math.max(64, Math.ceil(frequency * durationSeconds * 24))),
+    maxSegments: 4096,
   };
 }
 
@@ -113,9 +148,9 @@ const configs = {
     },
   },
   "rlc-response": {
-    eyebrow: "RLC RINGING",
-    title: "공진과 감쇠 조율",
-    intro: "기생 L·C가 만드는 공진과 직렬 R이 링잉의 Q를 낮추는 과정을 봅니다.",
+    eyebrow: "RLC NATURAL RESPONSE",
+    title: "RLC 고유응답과 감쇠 조율",
+    intro: "L·C가 정하는 고유 주파수와 직렬 R이 정하는 부족·임계·과감쇠 상태를 구분합니다.",
     params: [
       ["l", "인덕턴스", 1, 100, 1, 10, "nH"],
       ["c", "커패시턴스", 1, 200, 1, 25, "pF"],
@@ -126,11 +161,21 @@ const configs = {
       y: linearAxis("정규화 자연응답", "V/V₀", [-1, 1], [-1, -0.5, 0, 0.5, 1], 1),
     },
     read: ({ l, c, r }) => {
-      const f = 1 / (2 * Math.PI * Math.sqrt(l * 1e-9 * c * 1e-12));
-      const q = 2 * Math.PI * f * l * 1e-9 / r;
-      return ["공진 주파수", `${formatNumber(f / 1e6)} MHz`, "Q 근사", formatNumber(q)];
+      const characteristics = rlcCharacteristics({ l, c, r });
+      const regime = {
+        underdamped: "부족감쇠 — 링잉 가능",
+        critical: "임계감쇠 — 비진동 경계",
+        overdamped: "과감쇠 — 링잉 없음",
+      }[characteristics.regime];
+      return [
+        "고유 주파수 f₀",
+        `${formatNumber(characteristics.omega0 / (2 * Math.PI * 1e6))} MHz`,
+        "감쇠 상태",
+        regime,
+      ];
     },
     plot: rlcNaturalResponse,
+    sampling: rlcSampling,
   },
   "harmonic-builder": {
     eyebrow: "FOURIER BUILDER",
@@ -366,9 +411,24 @@ function describeConfiguredLab(config, values, axes) {
 }
 
 function chartSeries(config, values, reference) {
+  const samplingFor = (seriesValues) => config.sampling?.(seriesValues, config.axes) ?? {
+    segmentsPerPixel: 1.25,
+    minSegments: 64,
+    maxSegments: 4096,
+  };
   return [
-    { label: "현재 설정", role: "primary", sample: config.plot(values) },
-    { label: "기준 설정", role: "comparison", sample: config.plot(reference) },
+    {
+      label: "현재 설정",
+      role: "primary",
+      sample: config.plot(values),
+      sampling: samplingFor(values),
+    },
+    {
+      label: "기준 설정",
+      role: "comparison",
+      sample: config.plot(reference),
+      sampling: samplingFor(reference),
+    },
   ];
 }
 
