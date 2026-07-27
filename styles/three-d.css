@@ -69,12 +69,18 @@
   transform: scale(.97);
 }
 
-.three-d-description {
+.three-d-description,
+.three-d-text-fallback {
   margin: 0;
   padding: 0 16px 16px;
   color: var(--text-secondary);
   font-size: 14px;
   line-height: 1.65;
+}
+
+.three-d-text-fallback {
+  margin-top: -6px;
+  font-size: 13px;
 }
 
 .three-d-fallback {
@@ -223,7 +229,7 @@
 }
 
 .return-path-frequency input {
-  min-height: 28px;
+  min-height: 44px;
   accent-color: var(--accent);
   cursor: pointer;
 }
@@ -311,7 +317,8 @@
   min-height: 292px;
 }
 
-.return-path-scene .three-d-description {
+.return-path-scene .three-d-description,
+.return-path-scene .three-d-text-fallback {
   padding: 0 13px 13px;
   font-size: 12px;
 }
@@ -700,18 +707,21 @@
   }
 
   .spatial-lab-controls {
-    display: grid;
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
   }
 
   .spatial-lab-control {
+    flex: 1 1 100%;
     width: 100%;
   }
 
   .spatial-lab-toggle,
   .spatial-lab-reset {
     justify-content: center;
-    width: 100%;
+    flex: 1 1 calc(50% - 5px);
+    width: auto;
   }
 
   .spatial-lab-stage,
@@ -721,12 +731,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .three-d-control,
-  .return-path-reset,
-  .return-path-toggle,
-  .spatial-lab-control,
-  .spatial-lab-toggle,
-  .spatial-lab-reset {
-    transition: none;
+  .three-d-shell *,
+  .return-path-lab *,
+  .spatial-lab * {
+    transition: none !important;
+    animation: none !important;
   }
 }

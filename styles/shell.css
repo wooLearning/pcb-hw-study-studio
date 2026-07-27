@@ -13,6 +13,9 @@
 }
 
 .studio-brand {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
   color: var(--text-primary);
   font-size: 14px;
   font-weight: 700;
@@ -38,6 +41,8 @@
 
 .icon-button,
 .search-button {
+  min-width: 44px;
+  min-height: 44px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, .72);
@@ -47,8 +52,8 @@
 }
 
 .icon-button {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -56,7 +61,6 @@
 }
 
 .search-button {
-  height: 34px;
   padding: 0 8px 0 12px;
   color: var(--text-secondary);
   font-size: 12px;
@@ -80,9 +84,11 @@
 }
 
 .reader-shell {
+  max-width: 100%;
   min-height: calc(100vh - var(--topbar));
   display: grid;
   grid-template-columns: var(--course-rail) minmax(0, 1fr) var(--page-outline);
+  overflow-x: clip;
 }
 
 .course-rail {
@@ -260,7 +266,7 @@
 
 .course-lesson {
   position: relative;
-  min-height: 42px;
+  min-height: 44px;
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr) 18px;
   align-items: center;
@@ -328,6 +334,9 @@
 }
 
 .rail-tools a {
+  min-height: 44px;
+  display: grid;
+  place-items: center;
   padding: 13px 4px;
   color: var(--text-secondary);
   font: 10px/1 var(--font-mono);
@@ -407,6 +416,8 @@
 }
 
 .command-head button {
+  min-width: 44px;
+  min-height: 44px;
   border: 1px solid var(--line);
   border-radius: 5px;
   background: transparent;
@@ -509,7 +520,7 @@
   }
 
   .search-button {
-    width: 34px;
+    width: 44px;
     overflow: hidden;
     padding: 0;
     color: transparent;
@@ -542,6 +553,20 @@
 
   body.course-open .course-rail {
     transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .global-bar *,
+  .reader-shell *,
+  .drawer-shade,
+  .command-search * {
+    transition: none !important;
+    animation: none !important;
   }
 }
 

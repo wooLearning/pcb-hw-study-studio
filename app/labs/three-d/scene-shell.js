@@ -253,19 +253,34 @@ function initializeSceneShell({
   viewport.className = "three-d-viewport";
   viewport.setAttribute("tabindex", "0");
   viewport.setAttribute("role", "group");
+  const accessibleLabel = options.label
+    ?? "3D 장면. 방향키로 회전하고 더하기와 빼기로 확대하거나 축소합니다.";
   viewport.setAttribute(
     "aria-label",
-    options.label ?? "3D 장면. 방향키로 회전하고 더하기와 빼기로 확대하거나 축소합니다.",
+    accessibleLabel,
   );
 
   const descriptionId = `three-d-description-${++sceneSequence}`;
+  const fallbackDescriptionId = `${descriptionId}-fallback`;
   const description = documentRef.createElement("p");
   description.className = "three-d-description";
   description.setAttribute("id", descriptionId);
   description.textContent = options.description
     ?? "드래그하거나 방향키를 사용해 시점을 바꾸고, 휠 또는 확대·축소 버튼으로 거리를 조절할 수 있습니다.";
+  const fallbackDescription = documentRef.createElement("p");
+  fallbackDescription.className = "three-d-text-fallback";
+  fallbackDescription.setAttribute("id", fallbackDescriptionId);
+  fallbackDescription.textContent = {
+    ...DEFAULT_FALLBACK,
+    ...options.fallback,
+  }.explanation;
   viewport.setAttribute("aria-describedby", descriptionId);
-  renderer.domElement.setAttribute?.("aria-hidden", "true");
+  renderer.domElement.setAttribute?.("role", "img");
+  renderer.domElement.setAttribute?.("aria-label", accessibleLabel);
+  renderer.domElement.setAttribute?.(
+    "aria-describedby",
+    `${descriptionId} ${fallbackDescriptionId}`,
+  );
   renderer.domElement.setAttribute?.("tabindex", "-1");
   viewport.append(renderer.domElement);
 
@@ -279,7 +294,7 @@ function initializeSceneShell({
   const zoomOut = createButton(documentRef, "축소", "−");
   const reset = createButton(documentRef, "기본 시점으로 초기화", "시점 초기화");
   controlBar.append(rotateLeft, rotateRight, zoomIn, zoomOut, reset);
-  root.append(viewport, controlBar, description);
+  root.append(viewport, controlBar, description, fallbackDescription);
   container.replaceChildren(root);
 
   const devicePixelRatio = windowRef.devicePixelRatio ?? globalThis.devicePixelRatio ?? 1;
@@ -509,7 +524,12 @@ function initializeSceneShell({
       syncAnimation();
       renderOnce();
     };
-    listen(motionQuery, "change", motionHandler);
+    if (typeof motionQuery.addEventListener === "function") {
+      listen(motionQuery, "change", motionHandler);
+    } else if (typeof motionQuery.addListener === "function") {
+      motionQuery.addListener(motionHandler);
+      cleanup.defer(() => motionQuery.removeListener?.(motionHandler));
+    }
   }
 
   applyCamera();

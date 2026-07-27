@@ -155,6 +155,7 @@
 
 .lesson-references li > a,
 .lesson-reference--plain {
+  min-width: 0;
   display: grid;
   gap: 4px;
   padding: 14px 16px;
@@ -185,6 +186,8 @@
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .lesson-reference--plain {
@@ -305,6 +308,13 @@
   overflow-wrap: anywhere;
 }
 
+.block-body pre,
+.tool-page pre {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+}
+
 .lesson-block ul,
 .lesson-block ol {
   margin: 18px 0 0;
@@ -344,16 +354,20 @@
 }
 
 .equation {
+  max-width: 100%;
   margin: 24px 0;
   padding: 20px 22px;
+  overflow-x: auto;
   border: 1px solid rgba(0, 113, 227, .22);
   border-radius: var(--radius-md);
   background: #f7fbff;
 }
 
 .formula-line {
+  max-width: 100%;
   margin: 24px 0;
   padding: 20px 22px;
+  overflow-x: auto;
   border: 1px solid rgba(0, 113, 227, .22);
   border-radius: var(--radius-md);
   background: #f7fbff;
@@ -697,6 +711,12 @@
 
   .completion-card button {
     width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .inline-comparison {
+    grid-template-columns: 1fr;
   }
 }
 
