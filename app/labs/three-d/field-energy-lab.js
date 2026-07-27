@@ -11,8 +11,8 @@ import {
 const DISCLAIMER = "평균 Poynting 벡터와 순간 E×H의 차이를 설명하는 정성적 학습 모델: cos(상대 위상) 경향만 표시하며 무효 에너지의 시간 왕복을 푼 정량 필드 솔버 또는 정량 해석 결과가 아닙니다.";
 const FALLBACK = Object.freeze({
   src: "assets/lab-fallbacks/field-energy.png",
-  alt: "마이크로스트립의 전기장 E, 자기장 H, 유전체를 따라 진행하는 Poynting 벡터 S",
-  explanation: "E는 신호선에서 기준면으로 향하고, H는 +x 전류 둘레를 오른손 법칙으로 감싸며, S=E×H는 유전체 공간을 따라 부하 방향으로 진행합니다.",
+  alt: "상대 위상 0° 기준 마이크로스트립 E, H, Poynting 벡터 정적 그림",
+  explanation: "상대 위상 0° 기준 정적 그림입니다. E는 신호선에서 기준면으로 향하고, H는 +x 전류 둘레를 오른손 법칙으로 감싸며, S=E×H는 유전체 공간을 따라 부하 방향으로 진행합니다.",
 });
 const DEFAULT_STATE = Object.freeze({
   phaseDeg: 0,
@@ -203,6 +203,20 @@ function addDirectionMarker(
   return marker;
 }
 
+function setGroupOpacity(group, opacity) {
+  group.traverse((object) => {
+    const materials = Array.isArray(object.material)
+      ? object.material
+      : [object.material];
+    for (const material of materials) {
+      if (!material) continue;
+      material.opacity = opacity;
+      material.transparent = opacity < 1;
+      material.needsUpdate = true;
+    }
+  });
+}
+
 function populateFieldEnergy({ THREE, groups, model, colors }) {
   addPcb(THREE, groups.board, model, colors);
   for (const line of model.eField.lines) {
@@ -278,8 +292,12 @@ function populateFieldEnergy({ THREE, groups, model, colors }) {
   }
   groups.poynting.userData.directionX = directionX;
   groups.poynting.userData.averageMagnitude = magnitude;
+  const hIntensity = Math.abs(model.instantaneous.hFactor);
+  groups.h.userData.instantaneousFactor = model.instantaneous.hFactor;
+  groups.h.userData.instantaneousIntensity = hIntensity;
+  setGroupOpacity(groups.h, hIntensity);
   groups.e.visible = model.layers.e;
-  groups.h.visible = model.layers.h;
+  groups.h.visible = model.layers.h && hIntensity > 1e-12;
   groups.poynting.visible = model.layers.poynting && magnitude > 0;
 }
 

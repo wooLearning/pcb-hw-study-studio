@@ -2305,7 +2305,9 @@ test("field phase drives actual t=0 H and average S vectors consistently", async
   );
   const cases = [
     { phaseDeg: 0, sign: 1, magnitude: 1 },
+    { phaseDeg: 60, sign: 1, magnitude: 0.5 },
     { phaseDeg: 90, sign: 0, magnitude: 0 },
+    { phaseDeg: 120, sign: -1, magnitude: 0.5 },
     { phaseDeg: 180, sign: -1, magnitude: 1 },
   ];
 
@@ -2318,14 +2320,23 @@ test("field phase drives actual t=0 H and average S vectors consistently", async
     });
     const eMarker = scene.getObjectByName("e-direction-marker");
     const hMarker = scene.getObjectByName("h-direction-marker");
+    const hGroup = scene.getObjectByName("field-energy-h-field");
+    const hLine = hGroup.children.find(({ name }) => name === "h-field-line");
     const poyntingGroup = scene.getObjectByName("field-energy-poynting");
     const sArrow = scene.getObjectByName("average-poynting-vector");
 
     assert.equal(eMarker.userData.instantaneousSign, 1);
     assert.equal(eMarker.userData.instantaneousMagnitude, 1);
     assert.equal(hMarker.userData.instantaneousSign, expected.sign);
-    assert.equal(hMarker.userData.instantaneousMagnitude, expected.magnitude);
+    assert.ok(
+      Math.abs(hMarker.userData.instantaneousMagnitude - expected.magnitude) < 1e-12,
+    );
     assert.equal(hMarker.visible, expected.sign !== 0);
+    assert.equal(hGroup.visible, expected.sign !== 0);
+    assert.ok(
+      Math.abs(hGroup.userData.instantaneousIntensity - expected.magnitude) < 1e-12,
+    );
+    assert.ok(Math.abs(hLine.material.opacity - expected.magnitude) < 1e-12);
     assert.equal(poyntingGroup.visible, expected.sign !== 0);
     if (expected.sign === 0) {
       assert.equal(sArrow, undefined);
@@ -2335,13 +2346,57 @@ test("field phase drives actual t=0 H and average S vectors consistently", async
       assert.ok(Math.sign(cross.x) === expected.sign);
       assert.ok(Math.sign(sDirection.x) === expected.sign);
       assert.ok(cross.normalize().dot(sDirection) > 0.999);
-      assert.equal(sArrow.userData.relativeMagnitude, expected.magnitude);
+      assert.ok(
+        Math.abs(sArrow.userData.relativeMagnitude - expected.magnitude) < 1e-12,
+      );
     }
     assert.equal(model.instantaneous.tSeconds, 0);
-    assert.equal(model.instantaneous.hFactor, expected.sign * expected.magnitude);
+    assert.ok(
+      Math.abs(
+        model.instantaneous.hFactor - expected.sign * expected.magnitude
+      ) < 1e-12,
+    );
     assert.match(model.sceneDescription, new RegExp(`${expected.phaseDeg}°`));
+
+    controller.update(createFieldEnergyModel({
+      phaseDeg: expected.phaseDeg,
+      showH: false,
+    }));
+    assert.equal(hGroup.visible, false);
     controller.dispose();
   }
+});
+
+test("field production fallback keeps its 0 degree picture context while phase summary updates", async () => {
+  const { createFieldEnergyLab } = await import(
+    "../app/labs/three-d/field-energy-lab.js"
+  );
+  const documentRef = createFakeDocument({ webGL: false });
+  const container = new FakeNode("div", documentRef);
+  const lab = createFieldEnergyLab();
+  await lab.mount(container);
+  const nodes = () => walk(container);
+  const image = nodes().find((node) => node.tagName === "IMG");
+  const explanation = () => nodes().find(
+    (node) => node.className === "three-d-fallback__explanation",
+  );
+  const phase = nodes().find(
+    (node) => node.getAttribute("data-control-id") === "phase",
+  );
+
+  assert.match(image.getAttribute("alt"), /0° 기준.*정적 그림/);
+  assert.match(explanation().textContent, /0° 기준.*정적 그림/);
+  phase.value = "120";
+  phase.dispatchEvent({ type: "input", target: phase, currentTarget: phase });
+  assert.match(explanation().textContent, /0° 기준.*정적 그림/);
+  assert.match(explanation().textContent, /상대 위상 120°.*H.*역방향.*평균.*-x/);
+  assert.equal(image.listenerCount("error"), 1);
+  assert.equal(image.listenerCount("load"), 1);
+
+  lab.dispose();
+  assert.equal(image.listenerCount("error"), 0);
+  assert.equal(image.listenerCount("load"), 0);
+  assert.equal(container.children.length, 0);
 });
 
 test("via transition model separates signal antipads from reference-connected return via", async () => {

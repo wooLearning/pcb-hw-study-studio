@@ -92,6 +92,10 @@ export function renderStaticFallback(container, {
   return {
     kind: "fallback",
     element: figure,
+    setDescription(value) {
+      if (disposed) return;
+      detail.textContent = String(value ?? "");
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

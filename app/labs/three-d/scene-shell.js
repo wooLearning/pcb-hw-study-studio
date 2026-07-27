@@ -23,7 +23,8 @@ function loadVendoredThree() {
 function noop() {}
 
 function createFallbackShell(container, fallback) {
-  const result = renderStaticFallback(container, { ...DEFAULT_FALLBACK, ...fallback });
+  const fallbackOptions = { ...DEFAULT_FALLBACK, ...fallback };
+  const result = renderStaticFallback(container, fallbackOptions);
   const controls = Object.freeze({
     rotateBy: noop,
     zoomBy: noop,
@@ -38,6 +39,11 @@ function createFallbackShell(container, fallback) {
     camera: null,
     renderer: null,
     controls,
+    setDescription(value) {
+      result.setDescription(
+        `${fallbackOptions.explanation} 현재 조절 상태: ${String(value ?? "")}`,
+      );
+    },
     setAnimating: noop,
     renderOnce: noop,
     dispose: result.dispose,
