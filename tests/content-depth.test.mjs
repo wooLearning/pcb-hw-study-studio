@@ -793,6 +793,63 @@ test("Part 07-09 state the critical fabrication, SI, and PI model limits", () =>
   assert.match(controlLoop, /(소자|토폴로지|제조사)[^.]*(안정|조건)/);
 });
 
+test("Part 07-09 attach primary sources to material, loss, and control-loop claims", () => {
+  const sourceUrls = (lessonId) => new Set(
+    lessonById.get(lessonId)?.sources.map(({ url }) => url),
+  );
+
+  const materialUrls = sourceUrls("pcb-materials");
+  for (const url of [
+    "https://isola-group.com/wp-content/uploads/data-sheets/370hr.pdf",
+    "https://www.rogerscorp.com/-/media/project/rogerscorp/documents/advanced-electronics-solutions/english/data-sheets/ro4835-laminate-data-sheet.pdf",
+    "https://www.rogerscorp.com/blog/2017/woven-glass-laminates-in-pcbs",
+    "https://rogerscorp.com/-/media/project/rogerscorp/documents/articles/english/advanced-connectivity-solutions/selection-of-pcb-materials-for-5g.pdf",
+  ]) {
+    assert.ok(materialUrls.has(url), `pcb-materials primary source ${url}`);
+  }
+
+  const lossUrls = sourceUrls("loss-dispersion");
+  for (const url of [
+    "https://helpfiles.keysight.com/csg/N1930xB/Analyzing/Analyzing_Transmission_Line_Parameters.html",
+    "https://helpfiles.keysight.com/scopes/FlexDCA-UG/Content/Topics/Licenses/Licenses/202.htm",
+    "https://www.rohde-schwarz.com/us/applications/testing-insertion-loss-of-pcb-signal-structures-with-delta-l-4.0_56279-1238788.html",
+  ]) {
+    assert.ok(lossUrls.has(url), `loss-dispersion primary source ${url}`);
+  }
+
+  const controlLoopUrls = sourceUrls("control-loop");
+  for (const url of [
+    "https://www.ti.com/lit/an/slva465a/slva465a.pdf",
+    "https://www.ti.com/lit/an/snva364a/snva364a.pdf",
+    "https://www.ti.com/video/series/considerations-for-measuring-loop-gain-in-power-supplies.html",
+  ]) {
+    assert.ok(controlLoopUrls.has(url), `control-loop primary source ${url}`);
+  }
+
+  const correctedTitles = flattenLessons(course)
+    .flatMap((lesson) => lesson.sources ?? [])
+    .filter(({ url }) => [
+      "https://www.ti.com/lit/an/spraav0a/spraav0a.pdf",
+      "https://www.ti.com/document-viewer/lit/html/SSZTCM4",
+    ].includes(url))
+    .map(({ url, title }) => [url, title]);
+
+  for (const [url, title] of correctedTitles) {
+    if (url.endsWith("spraav0a.pdf")) {
+      assert.equal(
+        title,
+        "Texas Instruments — Understanding TI's PCB Routing Rule-Based DDR Timing Specification",
+      );
+    } else {
+      assert.equal(
+        title,
+        "Texas Instruments — Differential Pairs: Four Things You Need to Know about Vias",
+      );
+    }
+  }
+  assert.ok(correctedTitles.length >= 2, "corrected TI source titles are used");
+});
+
 test("Part 04-06 state the critical model limits used in hardware work", () => {
   const resonance = [
     visibleBlockText("rlc-resonance", "principle"),

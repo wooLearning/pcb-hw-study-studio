@@ -10,7 +10,7 @@ import {
 } from "./helpers.js";
 
 const TI_HIGH_SPEED_ISSUES = {
-  title: "Texas Instruments — Solutions to High-Speed Design Issues",
+  title: "Texas Instruments — Understanding TI's PCB Routing Rule-Based DDR Timing Specification",
   url: "https://www.ti.com/lit/an/spraav0a/spraav0a.pdf",
   kind: "manufacturer-application-note",
 };
@@ -20,9 +20,24 @@ const TI_HIGH_SPEED_LAYOUT = {
   kind: "manufacturer-application-note",
 };
 const TI_DIFFERENTIAL_VIAS = {
-  title: "Texas Instruments — What Really Happens to a Differential Pair at a Via?",
+  title: "Texas Instruments — Differential Pairs: Four Things You Need to Know about Vias",
   url: "https://www.ti.com/document-viewer/lit/html/SSZTCM4",
   kind: "manufacturer-technical-article",
+};
+const KEYSIGHT_TL_PARAMETERS = {
+  title: "Keysight — Analyzing Transmission Line Parameters",
+  url: "https://helpfiles.keysight.com/csg/N1930xB/Analyzing/Analyzing_Transmission_Line_Parameters.html",
+  kind: "instrument-vendor-measurement-guide",
+};
+const KEYSIGHT_TDR_S_PARAMETERS = {
+  title: "Keysight — TDR/TDT and S-Parameter Characterization",
+  url: "https://helpfiles.keysight.com/scopes/FlexDCA-UG/Content/Topics/Licenses/Licenses/202.htm",
+  kind: "instrument-vendor-measurement-guide",
+};
+const ROHDE_SCHWARZ_DELTA_L = {
+  title: "Rohde & Schwarz — Testing Insertion Loss of PCB Signal Structures with Delta-L 4.0",
+  url: "https://www.rohde-schwarz.com/us/applications/testing-insertion-loss-of-pcb-signal-structures-with-delta-l-4.0_56279-1238788.html",
+  kind: "instrument-vendor-application-note",
 };
 
 const lessons = [
@@ -287,7 +302,13 @@ const lessons = [
       "via stub·connector discontinuity의 reflection notch를 distributed attenuation과 구분한다.",
       "S11/S21을 port impedance, reference plane, mode와 de-embedding 조건을 포함해 읽는다.",
     ],
-    sources: [TI_HIGH_SPEED_ISSUES, TI_DIFFERENTIAL_VIAS],
+    sources: [
+      TI_HIGH_SPEED_ISSUES,
+      TI_DIFFERENTIAL_VIAS,
+      KEYSIGHT_TL_PARAMETERS,
+      KEYSIGHT_TDR_S_PARAMETERS,
+      ROHDE_SCHWARZ_DELTA_L,
+    ],
     question: narrative(
       "긴 channel에서 amplitude만 작아지는 것이 아니라 edge가 퍼지고 threshold timing까지 데이터 패턴에 따라 달라지는 이유는 무엇일까?",
       "각 주파수 성분이 서로 다른 attenuation과 phase delay를 겪어 pulse를 구성하는 harmonic의 크기와 정렬이 바뀌기 때문이다.",

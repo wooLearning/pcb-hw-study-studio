@@ -30,9 +30,29 @@ const TI_HIGH_SPEED_LAYOUT = {
   kind: "manufacturer-application-note",
 };
 const TI_DIFFERENTIAL_VIAS = {
-  title: "Texas Instruments — What Really Happens to a Differential Pair at a Via?",
+  title: "Texas Instruments — Differential Pairs: Four Things You Need to Know about Vias",
   url: "https://www.ti.com/document-viewer/lit/html/SSZTCM4",
   kind: "manufacturer-technical-article",
+};
+const ISOLA_370HR = {
+  title: "Isola 370HR Laminate and Prepreg Data Sheet",
+  url: "https://isola-group.com/wp-content/uploads/data-sheets/370hr.pdf",
+  kind: "material-manufacturer-data-sheet",
+};
+const ROGERS_RO4835 = {
+  title: "Rogers RO4835 Laminate Data Sheet",
+  url: "https://www.rogerscorp.com/-/media/project/rogerscorp/documents/advanced-electronics-solutions/english/data-sheets/ro4835-laminate-data-sheet.pdf",
+  kind: "material-manufacturer-data-sheet",
+};
+const ROGERS_WOVEN_GLASS = {
+  title: "Rogers — Woven Glass Laminates in PCBs",
+  url: "https://www.rogerscorp.com/blog/2017/woven-glass-laminates-in-pcbs",
+  kind: "material-manufacturer-technical-article",
+};
+const ROGERS_MATERIALS_ROUGHNESS = {
+  title: "Rogers — Selection of PCB Materials for 5G",
+  url: "https://rogerscorp.com/-/media/project/rogerscorp/documents/articles/english/advanced-connectivity-solutions/selection-of-pcb-materials-for-5g.pdf",
+  kind: "material-manufacturer-design-guide",
 };
 
 function withViaTransitionLab(lesson) {
@@ -68,7 +88,14 @@ const lessons = [
       "재료명만으로 값을 고정하지 않고 제조사 스택업·laminate 데이터시트에서 설계값과 공차를 확인한다.",
       "쿠폰과 TDR/VNA 측정으로 완성 보드의 재료 모델을 갱신한다.",
     ],
-    sources: [IPC_BOARD_DESIGN, IPC_DESIGN_STANDARDS],
+    sources: [
+      IPC_BOARD_DESIGN,
+      IPC_DESIGN_STANDARDS,
+      ISOLA_370HR,
+      ROGERS_RO4835,
+      ROGERS_WOVEN_GLASS,
+      ROGERS_MATERIALS_ROUGHNESS,
+    ],
     safety: [
       "PCB 절단·연마·단면 가공은 유리섬유와 수지 분진을 만든다. 국소 배기·보안경·적합한 호흡 보호구를 사용하고 맨손으로 동박 모서리를 만지지 않는다.",
     ],

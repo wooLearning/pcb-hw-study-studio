@@ -34,6 +34,21 @@ const KEYSIGHT_FLAT_PDN = {
   url: "https://www.keysight.com/us/en/assets/3119-1097/application-notes/5992-4272.pdf",
   kind: "instrument-vendor-application-note",
 };
+const TI_DCS_CONTROL_LOOP = {
+  title: "Texas Instruments — How to Measure the Control Loop of DCS-Control Devices",
+  url: "https://www.ti.com/lit/an/slva465a/slva465a.pdf",
+  kind: "regulator-manufacturer-application-note",
+};
+const TI_LOOP_TRANSFER = {
+  title: "Texas Instruments AN-1889 — How to Measure Loop Transfer Function of Power Supplies",
+  url: "https://www.ti.com/lit/an/snva364a/snva364a.pdf",
+  kind: "regulator-manufacturer-application-note",
+};
+const TI_LOOP_GAIN_SERIES = {
+  title: "Texas Instruments — Considerations for Measuring Loop Gain in Power Supplies",
+  url: "https://www.ti.com/video/series/considerations-for-measuring-loop-gain-in-power-supplies.html",
+  kind: "regulator-manufacturer-training-series",
+};
 
 const lessons = [
   conceptLesson({
@@ -301,7 +316,11 @@ const lessons = [
       "여러 via/pin의 parallel 효과가 geometry와 current sharing에 의존함을 판단한다.",
       "board-accessible measurement와 package/die model 사이의 경계를 명시한다.",
     ],
-    sources: [TI_PDN_ANALYSIS, TI_PDN_REQUIREMENTS, KEYSIGHT_PDN],
+    sources: [
+      TI_PDN_ANALYSIS,
+      TI_PDN_REQUIREMENTS,
+      KEYSIGHT_PDN,
+    ],
     safety: [
       "high-current plane·via test는 connector와 copper가 과열될 수 있다. 전류를 단계적으로 올리고 thermal camera/센서와 current limit를 사용하며 정격을 넘기지 않는다.",
     ],
@@ -384,7 +403,14 @@ const lessons = [
       "remote sense/Kelvin routing이 DC accuracy를 높이면서 noise pickup·fault risk를 만들 수 있음을 설명한다.",
       "Middlebrook injection의 연결·amplitude·isolation 조건을 지키고 broadband PDN impedance와 control-loop stability를 구분한다.",
     ],
-    sources: [TI_PDN_ANALYSIS, TI_PDN_REQUIREMENTS, KEYSIGHT_PDN],
+    sources: [
+      TI_PDN_ANALYSIS,
+      TI_PDN_REQUIREMENTS,
+      KEYSIGHT_PDN,
+      TI_DCS_CONTROL_LOOP,
+      TI_LOOP_TRANSFER,
+      TI_LOOP_GAIN_SERIES,
+    ],
     safety: [
       "powered VRM loop injection은 접지형 발생기로 임의 연결하지 않는다. 정격 isolation transformer/injector와 current limit를 사용하고 loop를 끊기 전 DC bias·fault response를 확인한다.",
     ],
