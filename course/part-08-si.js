@@ -30,9 +30,9 @@ const KEYSIGHT_TL_PARAMETERS = {
   kind: "instrument-vendor-measurement-guide",
 };
 const KEYSIGHT_TDR_S_PARAMETERS = {
-  title: "Keysight — TDR/TDT and S-Parameter Characterization",
+  title: "Keysight FlexDCA User Guide — S-Parameter and Time Domain Characterization License",
   url: "https://helpfiles.keysight.com/scopes/FlexDCA-UG/Content/Topics/Licenses/Licenses/202.htm",
-  kind: "instrument-vendor-measurement-guide",
+  kind: "instrument-vendor-product-user-guide",
 };
 const ROHDE_SCHWARZ_DELTA_L = {
   title: "Rohde & Schwarz — Testing Insertion Loss of PCB Signal Structures with Delta-L 4.0",

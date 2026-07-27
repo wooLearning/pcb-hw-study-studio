@@ -15,37 +15,37 @@ const ADI_DECOUPLING = {
   kind: "manufacturer-tutorial",
 };
 const TI_PDN_REQUIREMENTS = {
-  title: "Texas Instruments — PCB Power Distribution Network Design Requirements",
+  title: "Texas Instruments — PCB Design Requirements for VDD_MPU_IVA Power Distribution Network for TI OMAP3630, AM37xx and DM37xx Microprocessors",
   url: "https://www.ti.com/lit/an/sprabj7/sprabj7.pdf",
   kind: "manufacturer-application-note",
 };
 const TI_PDN_ANALYSIS = {
-  title: "Texas Instruments — Power Delivery Network Analysis",
+  title: "Texas Instruments SWPA222A — Power Delivery Network Analysis (OMAP4430 Blaze PCB example)",
   url: "https://www.ti.com/lit/pdf/swpa222",
   kind: "manufacturer-application-note",
 };
 const KEYSIGHT_PDN = {
-  title: "Keysight — Measuring Power Integrity",
+  title: "Keysight — How to Perform Power Integrity Analysis",
   url: "https://www.keysight.com/us/en/use-cases/perform-power-integrity-analysis.html",
-  kind: "instrument-vendor-measurement-guide",
+  kind: "instrument-vendor-use-case",
 };
 const KEYSIGHT_FLAT_PDN = {
-  title: "Keysight — Flat Impedance PDN Design",
+  title: "Keysight — Optimize Power Distribution Networks for Flat Impedance",
   url: "https://www.keysight.com/us/en/assets/3119-1097/application-notes/5992-4272.pdf",
   kind: "instrument-vendor-application-note",
 };
 const TI_DCS_CONTROL_LOOP = {
-  title: "Texas Instruments — How to Measure the Control Loop of DCS-Control Devices",
+  title: "Texas Instruments SLVA465A — How to Measure the Control Loop of DCS-Control Devices (TPS62130 example and family-specific setup)",
   url: "https://www.ti.com/lit/an/slva465a/slva465a.pdf",
   kind: "regulator-manufacturer-application-note",
 };
 const TI_LOOP_TRANSFER = {
-  title: "Texas Instruments AN-1889 — How to Measure Loop Transfer Function of Power Supplies",
+  title: "Texas Instruments AN-1889 — How to Measure the Loop Transfer Function of Power Supplies",
   url: "https://www.ti.com/lit/an/snva364a/snva364a.pdf",
   kind: "regulator-manufacturer-application-note",
 };
 const TI_LOOP_GAIN_SERIES = {
-  title: "Texas Instruments — Considerations for Measuring Loop Gain in Power Supplies",
+  title: "Texas Instruments — Considerations for measuring loop gain in power supplies",
   url: "https://www.ti.com/video/series/considerations-for-measuring-loop-gain-in-power-supplies.html",
   kind: "regulator-manufacturer-training-series",
 };
@@ -83,19 +83,22 @@ const lessons = [
     ),
     principle: narrative(
       "주파수 관점에서 rail voltage spectrum은 Z_PDN(f)와 load-current spectrum의 곱으로 연결된다. 목표 대역은 반드시 공간상의 관측 위치와 함께 정의한다. load edge가 빠를수록 package/die 쪽 high-frequency path가 중요하고 VRM은 loop bandwidth 안의 느린 변화만 적극 보상한다.",
-      "ΔV_allowed를 nominal에서 한쪽으로 허용한 droop로 둘지, undershoot-to-overshoot 전체 전압 편차로 둘지, ΔI를 0→I 전체 전류 스텝인지 ±I/2의 반쪽 전류 스텝인지에 따라 Z_target이 2배 달라질 수 있다. 이 convention과 observation point를 requirement에 적는다.",
+      "전류 level을 I_low와 I_high(I_high>I_low)로 두면 full transition은 ΔI_full=I_high−I_low다. 평균 I_mean을 원점으로 바꾼 −ΔI_full/2 → +ΔI_full/2 표기는 같은 full transition이며 half step이 아니다. 예를 들어 0 → 2 A와 −1 A → +1 A는 모두 ΔI_full=2 A다.",
     ),
     formula: formulaBlock({
-      body: "small-signal engineering bound로 Z_target≈ΔV_allowed/ΔI_step를 쓰며 실제 rail spectrum은 V_noise(f)=Z_transfer(f)I_load(f)로 본다.",
-      expression: "Z_target≈ΔV_allowed/ΔI_step,  V_noise(f)=Z_transfer(f)·I_load(f)",
-      label: "목표 임피던스 상한과 부하전류–전압 전달",
+      body: "같은 event의 전압·전류 metric을 짝지어 Z_target≈ΔV_event/ΔI_event를 쓴다. 대칭 양측 규격에서는 ΔV_pp/ΔI_full=ΔV_one-sided/ΔI_one-sided이고 ΔI_one-sided=ΔI_full/2다.",
+      expression: "ΔI_full=I_high−I_low,  Z_target≈ΔV_event/ΔI_event,  ΔV_pp/ΔI_full=ΔV_one-sided/(ΔI_full/2)",
+      label: "일관된 event convention으로 정의한 목표 임피던스 상한",
       conditions: [
-        "ΔV와 ΔI는 full-step/half-step, one-sided/peak-to-peak convention과 observation node를 함께 정의한 동일한 transient event의 값이어야 한다.",
+        "I_low와 I_high는 실제 load-current level이고 ΔI_full=I_high−I_low다. ±ΔI_full/2는 평균에서 본 두 level의 deviation이지 step magnitude가 아니다.",
+        "ΔV_pp=V_max−V_min이고 ΔV_one-sided는 nominal 또는 평균에서 한쪽 허용 경계까지의 편차다. 대칭 선형 규격에서만 ΔV_pp=2ΔV_one-sided로 둔다.",
+        "ΔI_one-sided=ΔI_full/2는 평균에서 한쪽 level로 가는 별도 perturbation metric이다. 반드시 그 event의 ΔV_one-sided와 짝지으며 full current transition에 one-sided voltage를 임의로 섞지 않는다.",
         "Z_target은 linear small-signal 설계 경계이며 current limit, nonlinear VRM mode change, package switching와 simultaneous rails에는 time-domain model을 병행한다.",
         "target bandwidth는 load-current spectrum·edge, VRM/package/die model validity와 측정 noise floor로 제한되고 한 위치의 driving-point Z가 다른 die pin의 voltage를 보장하지 않는다.",
       ],
       notes: [
-        "ΔV 단위 V, ΔI 단위 A, Z 단위 Ω이다. 예: 40 mV/2 A=20 mΩ이나 convention이 다르면 값도 달라진다.",
+        "I_low=0 A, I_high=2 A이면 ΔI_full=2 A이고 centered level은 −1 A와 +1 A다. 대칭 허용창이 ΔV_pp=40 mV이면 40 mV / 2 A = 20 mΩ이며, 같은 규격의 ΔV_one-sided=20 mV와 ΔI_one-sided=1 A도 20 mV / 1 A = 20 mΩ다.",
+        "40 mV/1 A 또는 20 mV/2 A를 쓰면 서로 다른 numerator·denominator convention을 섞어 각각 2배 또는 절반의 값을 만든다. 별도 실제 event를 뜻하지 않는 한 이런 비를 사용하지 않는다.",
         "모든 주파수에서 완전히 flat하고 target 이하인 이상선은 목표 방향이다. 실제 acceptance는 spatial port, resonant peak, transient와 device tolerance를 함께 둔다.",
       ],
     }),
@@ -120,7 +123,8 @@ const lessons = [
     failure: failureBlock(
       "target impedance 한 줄을 모든 주파수·보드 위치에 적용하면 VRM nonlinear transient, package isolation과 transfer impedance를 숨긴다.",
       [
-        "40 mV peak-to-peak를 ±40 mV one-sided와 섞거나 2 A full step을 ±1 A step과 섞어 2× 오류를 만든다.",
+        "0→2 A와 mean-centered −1 A→+1 A를 서로 다른 step으로 취급한다. ±1 A는 level deviation이고 둘 다 ΔI_full=2 A인 같은 transition이다.",
+        "ΔV_pp를 ΔI_one-sided로 나누거나 ΔV_one-sided를 ΔI_full로 나눠 convention만으로 2× 또는 1/2× 오류를 만든다.",
         "capacitor total C로 |Z|가 낮을 것이라 추정하고 resonance/anti-resonance와 mounting L을 계산하지 않는다.",
         "connector 근처 driving-point Z를 die pin voltage guarantee로 사용한다.",
         "frequency sweep은 통과했지만 load edge·mode·simultaneous rails가 다른 transient를 비교한다.",
@@ -129,9 +133,9 @@ const lessons = [
     checkpoint: checkpointBlock(
       "목표 숫자의 convention, bandwidth와 공간 port를 명확히 정의한다.",
       {
-        concept: "같은 40 mV/2 A 사양이 ΔV·ΔI convention에 따라 왜 20 mΩ 또는 다른 값이 될 수 있는지 설명하라.",
-        calculation: "nominal 0.8 V, one-sided droop 3%, 4 A full step이면 Z_target을 구하고 overshoot까지 포함한 peak-to-peak convention을 별도로 적어라.",
-        judgment: "board connector Z는 target 이하인데 BGA 근처 transient가 실패할 때 plane spreading, via/package, load calibration을 어떤 측정으로 구분할지 정하라.",
+        concept: "0→2 A와 −1 A→+1 A가 모두 ΔI_full=2 A인 이유와 ΔI_one-sided=1 A가 어떤 별도 event를 뜻하는지 설명하라.",
+        calculation: "I_low=0 A, I_high=2 A, ΔV_pp=40 mV인 대칭 규격에서 full ratio와 ΔV_one-sided=20 mV인 one-sided ratio를 각각 계산해 둘 다 20 mΩ임을 확인하라.",
+        judgment: "목표 임피던스가 갑자기 2배 달라졌다면 물리 PDN을 바꾸기 전에 ΔV_pp/ΔV_one-sided와 ΔI_full/ΔI_one-sided가 같은 event끼리 짝지어졌는지 판단하라.",
       },
     ),
   }),

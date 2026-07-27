@@ -771,9 +771,22 @@ test("Part 07-09 state the critical fabrication, SI, and PI model limits", () =>
   const target = [
     visibleBlockText("pdn-target-impedance", "principle"),
     visibleBlockText("pdn-target-impedance", "formula"),
+    visibleBlockText("pdn-target-impedance", "failure"),
+    visibleBlockText("pdn-target-impedance", "checkpoint"),
   ].join(" ");
   assert.match(target, /(공학적 상한|설계 경계|engineering bound)/i);
-  assert.match(target, /(전체|반쪽)[^.]*(전압|스텝|편차)/);
+  assert.match(target, /I_low/);
+  assert.match(target, /I_high/);
+  assert.match(target, /ΔI_full\s*=\s*I_high\s*[−-]\s*I_low/);
+  assert.match(target, /−ΔI_full\/2\s*→\s*\+ΔI_full\/2/);
+  assert.match(target, /0\s*→\s*2 A[^.]*−1 A\s*→\s*\+1 A[^.]*ΔI_full\s*=\s*2 A/);
+  assert.match(target, /ΔI_one-sided\s*=\s*ΔI_full\/2/);
+  assert.match(target, /ΔV_one-sided/);
+  assert.match(target, /ΔV_pp/);
+  assert.match(target, /40 mV\s*\/\s*2 A\s*=\s*20 mΩ/);
+  assert.match(target, /20 mV\s*\/\s*1 A\s*=\s*20 mΩ/);
+  assert.doesNotMatch(target, /0→I 전체 전류 스텝인지 ±I\/2의 반쪽 전류 스텝인지/);
+  assert.doesNotMatch(target, /2 A full step을 ±1 A step/);
   assert.match(target, /(대역|주파수)[^.]*(공간|관측 위치)/);
 
   const decoupling = [
@@ -848,6 +861,61 @@ test("Part 07-09 attach primary sources to material, loss, and control-loop clai
     }
   }
   assert.ok(correctedTitles.length >= 2, "corrected TI source titles are used");
+
+  const sourceByUrl = new Map(
+    flattenLessons(course)
+      .flatMap((lesson) => lesson.sources ?? [])
+      .map((source) => [source.url, source]),
+  );
+  const expectedMetadata = [
+    [
+      "https://helpfiles.keysight.com/scopes/FlexDCA-UG/Content/Topics/Licenses/Licenses/202.htm",
+      "Keysight FlexDCA User Guide — S-Parameter and Time Domain Characterization License",
+      "instrument-vendor-product-user-guide",
+    ],
+    [
+      "https://www.ti.com/lit/an/sprabj7/sprabj7.pdf",
+      "Texas Instruments — PCB Design Requirements for VDD_MPU_IVA Power Distribution Network for TI OMAP3630, AM37xx and DM37xx Microprocessors",
+      "manufacturer-application-note",
+    ],
+    [
+      "https://www.ti.com/lit/pdf/swpa222",
+      "Texas Instruments SWPA222A — Power Delivery Network Analysis (OMAP4430 Blaze PCB example)",
+      "manufacturer-application-note",
+    ],
+    [
+      "https://www.keysight.com/us/en/use-cases/perform-power-integrity-analysis.html",
+      "Keysight — How to Perform Power Integrity Analysis",
+      "instrument-vendor-use-case",
+    ],
+    [
+      "https://www.keysight.com/us/en/assets/3119-1097/application-notes/5992-4272.pdf",
+      "Keysight — Optimize Power Distribution Networks for Flat Impedance",
+      "instrument-vendor-application-note",
+    ],
+    [
+      "https://www.ti.com/lit/an/slva465a/slva465a.pdf",
+      "Texas Instruments SLVA465A — How to Measure the Control Loop of DCS-Control Devices (TPS62130 example and family-specific setup)",
+      "regulator-manufacturer-application-note",
+    ],
+    [
+      "https://www.ti.com/lit/an/snva364a/snva364a.pdf",
+      "Texas Instruments AN-1889 — How to Measure the Loop Transfer Function of Power Supplies",
+      "regulator-manufacturer-application-note",
+    ],
+    [
+      "https://www.ti.com/video/series/considerations-for-measuring-loop-gain-in-power-supplies.html",
+      "Texas Instruments — Considerations for measuring loop gain in power supplies",
+      "regulator-manufacturer-training-series",
+    ],
+  ];
+
+  for (const [url, title, kind] of expectedMetadata) {
+    const source = sourceByUrl.get(url);
+    assert.ok(source, `source metadata exists for ${url}`);
+    assert.equal(source.title, title, `${url} title`);
+    assert.equal(source.kind, kind, `${url} kind`);
+  }
 });
 
 test("Part 04-06 state the critical model limits used in hardware work", () => {
