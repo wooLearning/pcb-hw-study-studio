@@ -15,6 +15,20 @@ const FALLBACK = Object.freeze({
   explanation: "신호 비아는 안티패드로 기준면과 절연되고 신호층끼리만 연결합니다. 별도의 리턴 비아는 위·아래 기준면을 연결하여 귀환 전류의 층 전환을 돕습니다.",
 });
 const DEFAULT_STATE = Object.freeze({ returnViaDistanceMm: 1 });
+const VIA_SCENE_GEOMETRY = Object.freeze({
+  halfWidthMm: 11,
+  returnViaRadiusMm: 0.46,
+  edgeClearanceMm: 1.5,
+  minimumDistanceMm: 0.5,
+  distanceStepMm: 0.5,
+});
+const MAX_RETURN_VIA_DISTANCE_MM = Math.floor(
+  (
+    VIA_SCENE_GEOMETRY.halfWidthMm
+    - VIA_SCENE_GEOMETRY.returnViaRadiusMm
+    - VIA_SCENE_GEOMETRY.edgeClearanceMm
+  ) / VIA_SCENE_GEOMETRY.distanceStepMm,
+) * VIA_SCENE_GEOMETRY.distanceStepMm;
 
 function normalizedState(state = {}) {
   const returnViaDistanceMm = Number(
@@ -22,10 +36,12 @@ function normalizedState(state = {}) {
   );
   if (
     !Number.isFinite(returnViaDistanceMm)
-    || returnViaDistanceMm < 0.5
-    || returnViaDistanceMm > 12
+    || returnViaDistanceMm < VIA_SCENE_GEOMETRY.minimumDistanceMm
+    || returnViaDistanceMm > MAX_RETURN_VIA_DISTANCE_MM
   ) {
-    throw new TypeError("returnViaDistanceMm must be finite and between 0.5 and 12");
+    throw new TypeError(
+      `returnViaDistanceMm must be finite and between 0.5 and ${MAX_RETURN_VIA_DISTANCE_MM}`,
+    );
   }
   return { returnViaDistanceMm };
 }
@@ -41,10 +57,15 @@ export function createViaTransitionModel(state = DEFAULT_STATE) {
     disclaimer: DISCLAIMER,
     stack,
     returnViaDistanceMm,
+    geometry: {
+      halfWidthMm: VIA_SCENE_GEOMETRY.halfWidthMm,
+      edgeClearanceMm: VIA_SCENE_GEOMETRY.edgeClearanceMm,
+      maxReturnViaDistanceMm: MAX_RETURN_VIA_DISTANCE_MM,
+    },
     signalVia: {
       connection: "signal-layers-only",
       planeConnection: false,
-      positionMm: { x: 7.2, z: 0 },
+      positionMm: { x: 4, z: 0 },
       antipads: [
         { plane: "upper-reference", clearanceMm: signalAntipad.clearanceM * 1000 },
         { plane: "lower-reference", clearanceMm: signalAntipad.clearanceM * 1000 },
@@ -53,7 +74,12 @@ export function createViaTransitionModel(state = DEFAULT_STATE) {
     returnVia: {
       connection: "reference-planes",
       planeConnection: true,
-      positionMm: { x: 7.2, z: returnViaDistanceMm },
+      positionMm: { x: 4, z: returnViaDistanceMm },
+      radiusMm: VIA_SCENE_GEOMETRY.returnViaRadiusMm,
+      aabbMm: {
+        minZ: returnViaDistanceMm - VIA_SCENE_GEOMETRY.returnViaRadiusMm,
+        maxZ: returnViaDistanceMm + VIA_SCENE_GEOMETRY.returnViaRadiusMm,
+      },
     },
     loopAreaTendency,
     discontinuityTendency,
@@ -63,7 +89,7 @@ export function createViaTransitionModel(state = DEFAULT_STATE) {
 }
 
 function populateVia({ THREE, groups, model, colors }) {
-  const signalX = 1;
+  const signalX = model.signalVia.positionMm.x;
   const addReferencePlane = (y) => {
     const shape = new THREE.Shape();
     shape.moveTo(-16, -11);
@@ -107,13 +133,13 @@ function populateVia({ THREE, groups, model, colors }) {
     opacity: 0.24,
   });
   addBox(THREE, groups.board, {
-    size: [17, 0.35, 1],
-    position: [-7.5, 3.05, 0],
+    size: [20, 0.35, 1],
+    position: [-6, 3.05, 0],
     color: colors.copper,
   });
   addBox(THREE, groups.board, {
-    size: [9, 0.35, 1],
-    position: [12, -3.05, 0],
+    size: [12, 0.35, 1],
+    position: [10, -3.05, 0],
     color: colors.copper,
   });
 
@@ -133,7 +159,7 @@ function populateVia({ THREE, groups, model, colors }) {
 
   const returnZ = model.returnViaDistanceMm;
   addCylinder(THREE, groups.returnPath, {
-    radius: 0.46,
+    radius: model.returnVia.radiusMm,
     height: 4.8,
     position: [signalX, 0, returnZ],
     color: colors.green,
@@ -203,7 +229,7 @@ const config = Object.freeze({
       label: "리턴 비아 거리",
       stateKey: "returnViaDistanceMm",
       min: 0.5,
-      max: 12,
+      max: MAX_RETURN_VIA_DISTANCE_MM,
       step: 0.5,
       value: 1,
       format: (value) => `${value} mm`,

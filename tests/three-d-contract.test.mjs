@@ -2099,12 +2099,63 @@ test("field energy model keeps E, H, and E cross H physically oriented", async (
   assert.match(forward.disclaimer, /정량.*솔버|정량.*해석/);
 });
 
+test("field energy average Poynting factor follows cosine through reversal", async () => {
+  const {
+    createFieldEnergyModel,
+    buildFieldEnergyScene,
+  } = await import("../app/labs/three-d/field-energy-lab.js");
+  const THREE = await import("../vendor/three.module.min.js");
+  const aligned = createFieldEnergyModel({ phaseDeg: 0 });
+  const quadrature = createFieldEnergyModel({ phaseDeg: 90 });
+  const reversed = createFieldEnergyModel({ phaseDeg: 180 });
+
+  assert.ok(Math.abs(aligned.averagePowerFactor - 1) < 1e-12);
+  assert.ok(Math.abs(quadrature.averagePowerFactor) < 1e-12);
+  assert.ok(Math.abs(reversed.averagePowerFactor + 1) < 1e-12);
+  assert.equal(aligned.poynting.direction, "+x");
+  assert.equal(quadrature.poynting.direction, "zero-average");
+  assert.equal(reversed.poynting.direction, "-x");
+  assert.match(aligned.caption, /평균 에너지 흐름.*\+x/);
+  assert.match(quadrature.caption, /평균 실전력.*0.*순간.*무효/);
+  assert.match(reversed.caption, /평균 에너지 흐름.*-x.*역방향/);
+  assert.match(reversed.disclaimer, /평균.*순간.*정성적/);
+
+  const scene = new THREE.Scene();
+  const shell = { kind: "three-d", scene, renderOnce() {} };
+  const controller = await buildFieldEnergyScene(shell, aligned, {
+    loadThree: async () => THREE,
+  });
+  const vectors = scene.getObjectByName("field-energy-poynting");
+  assert.equal(vectors.visible, true);
+  assert.equal(vectors.userData.directionX, 1);
+  assert.equal(vectors.userData.averageMagnitude, 1);
+  assert.equal(
+    vectors.children.filter(({ name }) => name === "average-poynting-vector").length,
+    3,
+  );
+
+  controller.update(quadrature);
+  assert.equal(vectors.visible, false);
+  assert.equal(vectors.userData.directionX, 0);
+  assert.equal(vectors.userData.averageMagnitude, 0);
+  assert.equal(vectors.children.length, 0);
+
+  controller.update(reversed);
+  assert.equal(vectors.visible, true);
+  assert.equal(vectors.userData.directionX, -1);
+  assert.equal(vectors.userData.averageMagnitude, 1);
+  assert.ok(vectors.children.every(
+    ({ userData }) => userData.directionX === -1,
+  ));
+  controller.dispose();
+});
+
 test("via transition model separates signal antipads from reference-connected return via", async () => {
   const { createViaTransitionModel } = await import(
     "../app/labs/three-d/via-transition-lab.js"
   );
   const near = createViaTransitionModel({ returnViaDistanceMm: 0.5 });
-  const far = createViaTransitionModel({ returnViaDistanceMm: 12 });
+  const far = createViaTransitionModel({ returnViaDistanceMm: 9 });
 
   assert.equal(near.signalVia.connection, "signal-layers-only");
   assert.equal(near.signalVia.planeConnection, false);
@@ -2114,8 +2165,59 @@ test("via transition model separates signal antipads from reference-connected re
   assert.equal(near.returnVia.planeConnection, true);
   assert.ok(far.loopAreaTendency > near.loopAreaTendency);
   assert.ok(far.discontinuityTendency > near.discontinuityTendency);
-  assert.match(far.caption, /12 mm.*리턴 비아.*루프 면적.*불연속/);
+  assert.match(far.caption, /9 mm.*리턴 비아.*루프 면적.*불연속/);
   assert.match(far.disclaimer, /정성적 학습 모델/);
+});
+
+test("every accepted return-via position keeps its copper and clearance inside the board", async () => {
+  const { createViaTransitionModel } = await import(
+    "../app/labs/three-d/via-transition-lab.js"
+  );
+  const lab = getLab("via-transition-3d");
+  const distance = lab.controls.find(({ id }) => id === "return-via-distance");
+  assert.equal(distance.max, 9);
+  for (let value = distance.min; value <= distance.max; value += distance.step) {
+    const model = createViaTransitionModel({ returnViaDistanceMm: value });
+    const { aabbMm, radiusMm } = model.returnVia;
+    const { halfWidthMm, edgeClearanceMm } = model.geometry;
+    assert.ok(aabbMm.minZ >= -halfWidthMm + edgeClearanceMm);
+    assert.ok(aabbMm.maxZ <= halfWidthMm - edgeClearanceMm);
+    assert.ok(
+      Math.abs(model.returnVia.positionMm.z) + radiusMm + edgeClearanceMm
+        <= halfWidthMm,
+    );
+  }
+  assert.throws(
+    () => createViaTransitionModel({ returnViaDistanceMm: 9.5 }),
+    /between 0\.5 and 9/,
+  );
+});
+
+test("via distance aria maximum and readout match the bounded geometry", async () => {
+  const { createViaTransitionLab } = await import(
+    "../app/labs/three-d/via-transition-lab.js"
+  );
+  const documentRef = createFakeDocument();
+  const container = new FakeNode("div", documentRef);
+  const lab = createViaTransitionLab({
+    createShell: async () => ({
+      kind: "fallback",
+      controls: {},
+      dispose() {},
+    }),
+  });
+  await lab.mount(container);
+  const nodes = walk(container);
+  const range = nodes.find(
+    (node) => node.getAttribute("data-control-id") === "return-via-distance",
+  );
+  const readout = nodes.find((node) => node.className === "spatial-lab-readout");
+  assert.equal(range.getAttribute("max"), "9");
+  range.value = "9";
+  range.dispatchEvent({ type: "input", target: range, currentTarget: range });
+  assert.equal(range.getAttribute("aria-valuetext"), "9 mm");
+  assert.match(readout.textContent, /9 mm/);
+  lab.dispose();
 });
 
 test("probe loop model grows induced-error tendency with lead length and faster edges", async () => {
@@ -2363,7 +2465,7 @@ test("vendored Three spatial scenes toggle named groups and restore scene state"
       root: "via-transition-learning-model",
       toggle: "via-transition-return-path",
       initial: { returnViaDistanceMm: 1 },
-      next: { returnViaDistanceMm: 10 },
+      next: { returnViaDistanceMm: 9 },
     },
     {
       module: "../app/labs/three-d/probe-loop-lab.js",

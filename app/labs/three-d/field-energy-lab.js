@@ -8,7 +8,7 @@ import {
   buildLearningScene,
 } from "./spatial-scene.js";
 
-const DISCLAIMER = "정성적 학습 모델: E·H·Poynting 벡터의 상대 방향을 설명하는 개념도이며, 재료와 경계조건을 푼 정량 필드 솔버 또는 정량 해석 결과가 아닙니다.";
+const DISCLAIMER = "평균 Poynting 벡터와 순간 E×H의 차이를 설명하는 정성적 학습 모델: cos(상대 위상) 경향만 표시하며 무효 에너지의 시간 왕복을 푼 정량 필드 솔버 또는 정량 해석 결과가 아닙니다.";
 const FALLBACK = Object.freeze({
   src: "assets/lab-fallbacks/field-energy.png",
   alt: "마이크로스트립의 전기장 E, 자기장 H, 유전체를 따라 진행하는 Poynting 벡터 S",
@@ -40,8 +40,8 @@ function fieldDimensions(stack) {
 
 function normalizedState(state = {}) {
   const phaseDeg = Number(state.phaseDeg ?? DEFAULT_STATE.phaseDeg);
-  if (!Number.isFinite(phaseDeg) || phaseDeg < -90 || phaseDeg > 90) {
-    throw new TypeError("phaseDeg must be finite and between -90 and 90");
+  if (!Number.isFinite(phaseDeg) || phaseDeg < -180 || phaseDeg > 180) {
+    throw new TypeError("phaseDeg must be finite and between -180 and 180");
   }
   return {
     phaseDeg,
@@ -56,11 +56,29 @@ export function createFieldEnergyModel(state = DEFAULT_STATE) {
   const stack = createPcbStack();
   const dimensions = fieldDimensions(stack);
   const phaseMagnitude = Math.abs(normalized.phaseDeg);
-  const inPhase = phaseMagnitude < 5;
-  const realPowerTendency = Math.max(
-    0,
-    Math.cos((phaseMagnitude * Math.PI) / 180),
-  );
+  const rawPowerFactor = Math.cos((normalized.phaseDeg * Math.PI) / 180);
+  const averagePowerFactor = Math.abs(rawPowerFactor) < 1e-12
+    ? 0
+    : rawPowerFactor;
+  const averageMagnitude = Math.abs(averagePowerFactor);
+  const averageDirection = averagePowerFactor > 0
+    ? "+x"
+    : averagePowerFactor < 0 ? "-x" : "zero-average";
+  const percent = Math.round(averageMagnitude * 100);
+  let caption;
+  let readout;
+  if (averageDirection === "zero-average") {
+    caption = `상대 위상 ${normalized.phaseDeg}°에서 평균 실전력은 0입니다. 순간 E×H는 0으로 고정되는 것이 아니며 무효 에너지가 소스와 장 사이를 왕복할 수 있습니다.`;
+    readout = "평균 실전력 0% · 순간 무효 에너지 왕복 가능";
+  } else if (averageDirection === "-x") {
+    caption = `상대 위상 ${normalized.phaseDeg}°에서 평균 에너지 흐름은 -x 역방향이며 크기는 동상 기준 ${percent}%입니다. 순간 E×H의 시간 변화는 이 정성적 장면에 포함하지 않습니다.`;
+    readout = `평균 에너지 흐름 -x · 동상 기준 ${percent}%`;
+  } else {
+    caption = phaseMagnitude < 5
+      ? "전압과 전류가 동상이면 평균 에너지 흐름은 유전체를 따라 +x 진행 방향으로 실전력을 운반합니다."
+      : `전압–전류 위상차 ${normalized.phaseDeg}°에서 평균 에너지 흐름은 +x이며 크기는 동상 기준 ${percent}%로 감소합니다. 순간 에너지 흐름 E×H와 무효 에너지 왕복은 별도의 시간 함수입니다.`;
+    readout = `평균 에너지 흐름 +x · 동상 기준 ${percent}%`;
+  }
   return {
     modelKind: "정성적 학습 모델",
     disclaimer: DISCLAIMER,
@@ -84,14 +102,14 @@ export function createFieldEnergyModel(state = DEFAULT_STATE) {
     },
     poynting: {
       relationship: "S=E×H",
-      direction: "+x",
+      direction: averageDirection,
       medium: "dielectric",
+      averageMagnitude,
     },
-    realPowerTendency,
-    readout: `상대 실전력 성분 ${Math.round(realPowerTendency * 100)}% · S=E×H, +x`,
-    caption: inPhase
-      ? "전압과 전류가 동상이면 평균 Poynting 벡터는 유전체를 따라 +x 진행 방향으로 실전력을 운반합니다."
-      : `전압·전류 위상차 ${phaseMagnitude}°에서는 순간 에너지 흐름의 크기와 방향이 시간에 따라 달라집니다. 이 장면은 평균 실전력의 감소 경향만 정성적으로 보여 줍니다.`,
+    averagePowerFactor,
+    realPowerTendency: averagePowerFactor,
+    readout,
+    caption,
   };
 }
 
@@ -142,17 +160,26 @@ function populateFieldEnergy({ THREE, groups, model, colors }) {
       { dashed: true },
     );
   }
-  for (const x of [-12, -4, 4]) {
-    addArrow(THREE, groups.poynting, {
-      origin: [x, 1.1, 5.2],
-      direction: [1, 0, 0],
-      length: 7,
-      color: colors.green,
-    });
+  const directionX = Math.sign(model.averagePowerFactor);
+  const magnitude = Math.abs(model.averagePowerFactor);
+  if (directionX !== 0 && model.layers.poynting) {
+    for (const x of [-12, -4, 4]) {
+      const arrow = addArrow(THREE, groups.poynting, {
+        origin: [directionX > 0 ? x : x + 7 * magnitude, 1.1, 5.2],
+        direction: [directionX, 0, 0],
+        length: 7 * magnitude,
+        color: colors.green,
+      });
+      arrow.name = "average-poynting-vector";
+      arrow.userData.directionX = directionX;
+      arrow.userData.relativeMagnitude = magnitude;
+    }
   }
+  groups.poynting.userData.directionX = directionX;
+  groups.poynting.userData.averageMagnitude = magnitude;
   groups.e.visible = model.layers.e;
   groups.h.visible = model.layers.h;
-  groups.poynting.visible = model.layers.poynting;
+  groups.poynting.visible = model.layers.poynting && magnitude > 0;
 }
 
 async function loadVendoredThree() {
@@ -200,8 +227,8 @@ const config = Object.freeze({
       type: "range",
       label: "전압–전류 상대 위상",
       stateKey: "phaseDeg",
-      min: -90,
-      max: 90,
+      min: -180,
+      max: 180,
       step: 5,
       value: 0,
       format: (value) => `${value}°`,
