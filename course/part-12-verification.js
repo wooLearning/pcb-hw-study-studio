@@ -60,7 +60,8 @@ const lessons = [
     ],
     sources: [NXP_IMX93_HDG, INTEL_BRINGUP],
     safety: [
-      "전원을 분리한 뒤 battery·대용량 capacitor·boost rail의 잔류에너지를 계측기로 확인하고 지정 resistor로 방전한다. ESD 보호구역에서 polarity를 지켜 작업하며 임의 단락 방전은 피한다.",
+      "전원을 분리해 무전원 상태로 만든 뒤 battery·대용량 capacitor·boost rail의 잔류에너지를 계측기로 확인하고 0 V가 아닐 때는 지정 resistor로 방전한다. ESD 보호구역에서 polarity를 지켜 작업하며 임의 단락 방전은 피한다.",
+      "DMM A/mA 단자는 직렬 전류 측정에만 사용한다. 전압·저항·다이오드·연속성 측정 또는 rail 양단 연결 전에는 리드를 COM과 V/Ω 단자로 복귀했는지 확인하고 올바른 mode와 range를 선택한다. A/mA에 남긴 리드를 rail 양단에 병렬로 대면 저임피던스 단락이 되어 퓨즈 단선·아크, 보드·계측기 손상과 부상을 일으킬 수 있다.",
     ],
     question: narrative(
       "새 board의 rail-to-ground가 수 Ω로 보이면 바로 short라고 결론내릴 수 있을까?",
@@ -396,7 +397,7 @@ const lessons = [
     ),
     answer: narrative(
       "recommended operating은 기능·성능이 보장되는 범위이고 absolute maximum은 넘으면 손상이 가능하다는 stress 한계다. absolute maximum 가까이는 정상 설계점이 아니다.",
-      "θ와 Ψ thermal metric은 특정 package, JEDEC test board·environment와 heat-flow condition에서 characterizes된다. actual board copper, enclosure·airflow와 adjacent heat가 달라지면 온도 관계도 달라진다.",
+      "θ와 Ψ thermal metric은 특정 package, JEDEC test board·environment와 heat-flow condition에서 특성화된다. actual board copper, enclosure·airflow와 adjacent heat가 달라지면 온도 관계도 달라진다.",
     ),
     intuition: narrative(
       "난로 외벽 온도는 내부 coil 최고온도와 같지 않고 방열판·바람·주변 벽이 바뀌면 같은 power에서도 달라진다.",

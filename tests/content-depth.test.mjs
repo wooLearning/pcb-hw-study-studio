@@ -974,6 +974,17 @@ test("Part 11-12 lessons carry explicit situation-specific safety guidance", () 
   }
 });
 
+test("pre-power safety prevents a DMM current-terminal parallel short", () => {
+  const safety = (lessonById.get("pre-power")?.safety ?? []).join(" ");
+
+  assert.match(safety, /A\/mA[^.]*(직렬)[^.]*(전류 측정)/);
+  assert.match(safety, /COM[^.]*(V\/Ω)[^.]*(리드|단자)[^.]*(복귀|확인)/);
+  assert.match(safety, /(전압|저항)[^.]*(다이오드)[^.]*(연속성)/);
+  assert.match(safety, /(병렬|양단)[^.]*(저임피던스)[^.]*(단락|쇼트)/);
+  assert.match(safety, /(퓨즈|아크)[^.]*(보드|계측기)[^.]*(손상|부상)/);
+  assert.match(safety, /(무전원|전원 분리)[^.]*(잔류에너지|잔류전압)[^.]*(방전|0 V)/);
+});
+
 test("EMC lessons distinguish mechanisms, boundaries, and formal compliance", () => {
   const sourcePath = [
     visibleBlockText("source-path-victim", "principle"),
