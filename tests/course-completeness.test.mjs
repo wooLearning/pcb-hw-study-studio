@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { course } from "../course/manifest.js";
 import { flattenLessons, validateCourse } from "../app/content-schema.js";
 
-test("course contains twelve coherent parts and the handoff-expanded sixty-two lessons", () => {
+test("course contains twelve coherent parts and the workflow-expanded sixty-three lessons", () => {
   assert.deepEqual(validateCourse(course), []);
   assert.equal(course.length, 12);
   const lessons = flattenLessons(course);
-  assert.equal(lessons.length, 62, "course contains the handoff-expanded sixty-two lessons");
+  assert.equal(lessons.length, 63, "course contains the workflow-expanded sixty-three lessons");
 });
 
 test("every lesson follows the principle-to-measurement learning sequence", () => {

@@ -207,6 +207,12 @@ const rawVisualManifest = {
     alt: "PCB 제조·조립·검사를 위한 패널·피듀셜·테스트포인트 구성도",
     caption: "생산과 검사 접근성을 회로 설계 단계에서 함께 확인합니다.",
   }],
+  "smt-process-control": [{
+    kind: "diagram",
+    src: "assets/diagrams/smt-process.svg",
+    alt: "Bare PCB와 부품이 paste 인쇄·SPI·배치·reflow·AOI와 X-ray·기능 시험을 거쳐 PCBA가 되는 SMT 흐름",
+    caption: "검사 결과를 합격 도장으로만 쓰지 않고 paste·placement·thermal process의 feedback으로 연결합니다.",
+  }],
   "rise-time": [{
     kind: "diagram",
     src: "assets/generated/rise-time.png",

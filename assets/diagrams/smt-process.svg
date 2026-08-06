@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-labelledby="title desc">
+  <title id="title">SMT 공정과 검사 feedback 흐름</title>
+  <desc id="desc">Bare PCB와 부품이 paste 인쇄, SPI, pick-and-place, reflow, AOI와 X-ray, 전기 기능 시험을 거쳐 PCBA가 되는 과정</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10Z" fill="#56d6e7"/>
+    </marker>
+    <marker id="feedback" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10Z" fill="#79eeab"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="675" rx="28" fill="#07151e"/>
+  <text x="60" y="68" fill="#79eeab" font-family="monospace" font-size="16" letter-spacing="3">SMT · PROCESS EVIDENCE AND FEEDBACK</text>
+  <text x="60" y="108" fill="#dcebe7" font-family="sans-serif" font-size="24" font-weight="700">검사는 서로 다른 질문에 답하고 직전 공정으로 되돌아간다</text>
+  <g fill="none" stroke="#56d6e7" stroke-width="4" marker-end="url(#arrow)">
+    <path d="M190 280H210"/><path d="M340 280H360"/><path d="M490 280H510"/><path d="M640 280H660"/><path d="M790 280H810"/><path d="M960 280H980"/>
+  </g>
+  <g font-family="sans-serif" text-anchor="middle">
+    <g transform="translate(40 220)"><rect width="150" height="120" rx="17" fill="#17333c" stroke="#d59a30" stroke-width="2"/><text x="75" y="50" fill="#dcebe7" font-size="18" font-weight="700">Bare PCB·부품</text><text x="75" y="82" fill="#9db0aa" font-size="13">입고·lot·revision</text></g>
+    <g transform="translate(210 220)"><rect width="130" height="120" rx="17" fill="#17333c" stroke="#d59a30" stroke-width="2"/><text x="65" y="50" fill="#dcebe7" font-size="18" font-weight="700">Paste 인쇄</text><text x="65" y="82" fill="#9db0aa" font-size="13">stencil·aperture</text></g>
+    <g transform="translate(360 220)"><rect width="130" height="120" rx="17" fill="#17333c" stroke="#79eeab" stroke-width="2"/><text x="65" y="50" fill="#dcebe7" font-size="20" font-weight="700">SPI</text><text x="65" y="82" fill="#9db0aa" font-size="13">높이·면적·체적</text></g>
+    <g transform="translate(510 220)"><rect width="130" height="120" rx="17" fill="#17333c" stroke="#56d6e7" stroke-width="2"/><text x="65" y="48" fill="#dcebe7" font-size="17" font-weight="700">Pick-and-place</text><text x="65" y="80" fill="#9db0aa" font-size="13">좌표·회전·극성</text></g>
+    <g transform="translate(660 220)"><rect width="130" height="120" rx="17" fill="#17333c" stroke="#d59a30" stroke-width="2"/><text x="65" y="50" fill="#dcebe7" font-size="20" font-weight="700">Reflow</text><text x="65" y="82" fill="#9db0aa" font-size="13">board thermal profile</text></g>
+    <g transform="translate(810 220)"><rect width="150" height="120" rx="17" fill="#17333c" stroke="#79eeab" stroke-width="2"/><text x="75" y="50" fill="#dcebe7" font-size="19" font-weight="700">AOI·X-ray</text><text x="75" y="82" fill="#9db0aa" font-size="13">visible·hidden joint</text></g>
+    <g transform="translate(980 220)"><rect width="180" height="120" rx="17" fill="#17333c" stroke="#79eeab" stroke-width="2"/><text x="90" y="48" fill="#dcebe7" font-size="18" font-weight="700">전기·기능 시험</text><text x="90" y="80" fill="#9db0aa" font-size="13">released acceptance</text></g>
+  </g>
+  <g fill="none" stroke="#79eeab" stroke-width="4" stroke-dasharray="10 8" marker-end="url(#feedback)">
+    <path d="M425 365V445Q425 475 395 475H275Q245 475 245 445V365"/>
+    <path d="M885 365V500Q885 530 855 530H600Q570 530 570 500V365"/>
+    <path d="M1070 365V565Q1070 595 1040 595H745Q715 595 715 565V365"/>
+  </g>
+  <g font-family="sans-serif" font-size="15" fill="#79eeab" text-anchor="middle">
+    <text x="335" y="466">SPI → paste feedback</text>
+    <text x="727" y="520">AOI·X-ray → placement·thermal feedback</text>
+    <text x="892" y="585">기능 evidence → 공정·설계·rework 판단</text>
+  </g>
+  <text x="600" y="645" fill="#9db0aa" font-family="sans-serif" font-size="15" text-anchor="middle">lot · board serial · BOM · stencil · recipe · test program revision을 하나의 evidence chain으로 연결</text>
+</svg>

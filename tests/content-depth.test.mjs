@@ -59,6 +59,7 @@ const expectedLessonIds = [
   "vias-discontinuities",
   "placement-routing",
   "dft-manufacturing",
+  "smt-process-control",
   "rise-time",
   "transmission-line",
   "reflection-termination",
@@ -205,11 +206,11 @@ function existingVisualMatches(lesson, entry) {
     || segments.some((segment) => segment.kind === "lab" && segment.id === entry.id);
 }
 
-test("course has the exact twelve parts and sixty-two lesson ids", () => {
+test("course has the exact twelve parts and sixty-three lesson ids", () => {
   assert.equal(course.length, 12);
   assert.deepEqual(course.map(({ number }) => number), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-  assert.deepEqual(course.map(({ lessons }) => lessons.length), [5, 5, 5, 5, 6, 5, 5, 5, 5, 5, 5, 6]);
-  assert.equal(flattenLessons(course).length, 62);
+  assert.deepEqual(course.map(({ lessons }) => lessons.length), [5, 5, 5, 5, 6, 5, 6, 5, 5, 5, 5, 6]);
+  assert.equal(flattenLessons(course).length, 63);
   assert.deepEqual(flattenLessons(course).map(({ id }) => id), expectedLessonIds);
 });
 
@@ -675,7 +676,7 @@ test("Part 07-09 meet the content depth contract with zero errors", () => {
 
   assert.deepEqual(report.errors, []);
   assert.equal(report.parts.length, 3);
-  assert.equal(report.parts.reduce((sum, part) => sum + part.lessonCount, 0), 15);
+  assert.equal(report.parts.reduce((sum, part) => sum + part.lessonCount, 0), 16);
 });
 
 test("Part 07-09 structured blocks preserve legacy bodies and formula conditions visibly", () => {
@@ -938,6 +939,23 @@ test("circuit handoff lesson uses official traceable sources and a local diagram
   const handoff = lessonById.get("design-handoff");
   assert.equal(handoff.diagram, "assets/diagrams/design-handoff.svg");
   assert.ok(handoff.sources.some(({ url }) => url === "https://www.ipc.org/ipc-design-standards"));
+});
+
+test("SMT lesson preserves ordered process evidence and inspection limits", () => {
+  const lesson = lessonById.get("smt-process-control");
+  const smt = lesson.blocks
+    .flatMap((block) => block.segments ?? [])
+    .map((segment) => segment.text ?? segment.items?.join(" ") ?? segment.expression ?? "")
+    .join(" ");
+  assert.match(smt, /solder paste[\s\S]*SPI[\s\S]*pick-and-place[\s\S]*reflow[\s\S]*AOI/i);
+  assert.match(smt, /X-ray[^.]*hidden|hidden[^.]*X-ray/i);
+  assert.match(smt, /SPI[^.]*AOI[^.]*X-ray[^.]*(보장하지|각각|coverage)/i);
+  for (const defect of ["bridging", "tombstone", "open", "void", "head-in-pillow"]) {
+    assert.match(smt, new RegExp(defect, "i"), `SMT defect ${defect}`);
+  }
+  assert.equal(lesson.diagram, "assets/diagrams/smt-process.svg");
+  assert.ok(lesson.sources.some(({ url }) => url === "https://www.ipc.org/ipc-document-revision-table"));
+  assert.ok(lesson.sources.some(({ url }) => url === "https://www.ipc.org/news-release/ipc-releases-j-revisions-two-leading-standards-electronics-assembly"));
 });
 
 test("Part 10-12 import the shared structured lesson DSL without local copies", async () => {
@@ -1472,11 +1490,11 @@ test("generated manifest paths cover exactly the thirty-eight generated assets",
   }
 });
 
-test("the other twenty-four entries reuse a visual already present in that lesson", () => {
+test("the other twenty-five entries reuse a visual already present in that lesson", () => {
   const generatedIds = new Set(generatedLessonIds);
   const existingLessonIds = expectedLessonIds.filter((id) => !generatedIds.has(id));
 
-  assert.equal(existingLessonIds.length, 24);
+  assert.equal(existingLessonIds.length, 25);
   for (const lessonId of existingLessonIds) {
     const lesson = lessonById.get(lessonId);
     const entries = visualManifest[lessonId] ?? [];
