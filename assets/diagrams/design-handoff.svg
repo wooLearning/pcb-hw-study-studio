@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-labelledby="title desc">
+  <title id="title">회로설계 인수물 흐름</title>
+  <desc id="desc">요구사항에서 블록도, 회로도, BOM, Artwork와 검증 evidence로 이어지고 검증 결과가 다시 요구사항으로 돌아가는 흐름</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10Z" fill="#56d6e7"/>
+    </marker>
+    <marker id="feedback" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10Z" fill="#79eeab"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="675" rx="28" fill="#07151e"/>
+  <text x="60" y="70" fill="#79eeab" font-family="monospace" font-size="16" letter-spacing="3">DESIGN HANDOFF · EVIDENCE CHAIN</text>
+  <text x="60" y="108" fill="#dcebe7" font-family="sans-serif" font-size="24" font-weight="700">판단을 파일이 아니라 다음 검토자가 재현할 수 있는 근거로 넘긴다</text>
+  <g fill="none" stroke="#56d6e7" stroke-width="4" marker-end="url(#arrow)">
+    <path d="M220 285H250"/><path d="M410 285H440"/><path d="M600 285H630"/><path d="M790 285H820"/><path d="M980 285H1010"/>
+  </g>
+  <g font-family="sans-serif" text-anchor="middle">
+    <g transform="translate(60 220)"><rect width="160" height="130" rx="18" fill="#17333c" stroke="#79eeab" stroke-width="2"/><text x="80" y="58" fill="#dcebe7" font-size="20" font-weight="700">요구사항</text><text x="80" y="88" fill="#9db0aa" font-size="14">상태·환경·합격기준</text></g>
+    <g transform="translate(250 220)"><rect width="160" height="130" rx="18" fill="#17333c" stroke="#56d6e7" stroke-width="2"/><text x="80" y="50" fill="#dcebe7" font-size="18" font-weight="700">블록도·전원 트리</text><text x="80" y="82" fill="#9db0aa" font-size="14">도메인·보호 경계</text></g>
+    <g transform="translate(440 220)"><rect width="160" height="130" rx="18" fill="#17333c" stroke="#56d6e7" stroke-width="2"/><text x="80" y="58" fill="#dcebe7" font-size="20" font-weight="700">회로도·계산</text><text x="80" y="88" fill="#9db0aa" font-size="14">corner·ERC·review</text></g>
+    <g transform="translate(630 220)"><rect width="160" height="130" rx="18" fill="#17333c" stroke="#d59a30" stroke-width="2"/><text x="80" y="58" fill="#dcebe7" font-size="20" font-weight="700">BOM·제약조건</text><text x="80" y="88" fill="#9db0aa" font-size="14">대체품·net class</text></g>
+    <g transform="translate(820 220)"><rect width="160" height="130" rx="18" fill="#17333c" stroke="#d59a30" stroke-width="2"/><text x="80" y="58" fill="#dcebe7" font-size="20" font-weight="700">Artwork·SI/PI</text><text x="80" y="88" fill="#9db0aa" font-size="14">배치·return·margin</text></g>
+    <g transform="translate(1010 220)"><rect width="160" height="130" rx="18" fill="#17333c" stroke="#79eeab" stroke-width="2"/><text x="80" y="50" fill="#dcebe7" font-size="18" font-weight="700">검증 evidence</text><text x="80" y="82" fill="#9db0aa" font-size="14">측정·판정·revision</text></g>
+  </g>
+  <path d="M1090 370V500Q1090 540 1050 540H140Q100 540 100 500V380" fill="none" stroke="#79eeab" stroke-width="4" stroke-dasharray="10 8" marker-end="url(#feedback)"/>
+  <text x="600" y="520" fill="#79eeab" font-family="sans-serif" font-size="17" text-anchor="middle">검증 결과·deviation·변경 영향이 요구사항과 설계 판단으로 feedback</text>
+  <g transform="translate(160 585)" font-family="sans-serif" font-size="15">
+    <circle cx="0" cy="0" r="7" fill="#56d6e7"/><text x="18" y="5" fill="#9db0aa">같은 operating condition</text>
+    <circle cx="320" cy="0" r="7" fill="#d59a30"/><text x="338" y="5" fill="#9db0aa">같은 source revision</text>
+    <circle cx="640" cy="0" r="7" fill="#79eeab"/><text x="658" y="5" fill="#9db0aa">추적 가능한 acceptance</text>
+  </g>
+</svg>

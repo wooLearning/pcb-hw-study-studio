@@ -144,6 +144,12 @@ const rawVisualManifest = {
     alt: "디지털 출력 드라이버·배선·입력 임계값과 보호 다이오드 모델",
     caption: "논리 상태 뒤의 출력 저항·부하·임계값을 아날로그로 봅니다.",
   }],
+  "design-handoff": [{
+    kind: "diagram",
+    src: "assets/diagrams/design-handoff.svg",
+    alt: "요구사항에서 블록도·회로도·BOM·Artwork와 검증 evidence로 이어지는 회로설계 인수 흐름",
+    caption: "각 단계의 판단을 다음 담당자가 검토할 수 있는 revision-controlled 인수물로 연결합니다.",
+  }],
   "electric-field": [{
     kind: "diagram",
     src: "assets/diagrams/field-energy.svg",

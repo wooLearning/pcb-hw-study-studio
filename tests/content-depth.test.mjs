@@ -48,6 +48,7 @@ const expectedLessonIds = [
   "bjt-bias",
   "opamp-feedback",
   "digital-io",
+  "design-handoff",
   "electric-field",
   "magnetic-field",
   "induction-displacement",
@@ -204,10 +205,11 @@ function existingVisualMatches(lesson, entry) {
     || segments.some((segment) => segment.kind === "lab" && segment.id === entry.id);
 }
 
-test("course has the exact twelve parts and sixty-one lesson ids", () => {
+test("course has the exact twelve parts and sixty-two lesson ids", () => {
   assert.equal(course.length, 12);
   assert.deepEqual(course.map(({ number }) => number), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-  assert.deepEqual(course.map(({ lessons }) => lessons.length), [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6]);
+  assert.deepEqual(course.map(({ lessons }) => lessons.length), [5, 5, 5, 5, 6, 5, 5, 5, 5, 5, 5, 6]);
+  assert.equal(flattenLessons(course).length, 62);
   assert.deepEqual(flattenLessons(course).map(({ id }) => id), expectedLessonIds);
 });
 
@@ -600,7 +602,7 @@ test("Part 04-06 meet the content depth contract with zero errors", () => {
 
   assert.deepEqual(report.errors, []);
   assert.equal(report.parts.length, 3);
-  assert.equal(report.parts.reduce((sum, part) => sum + part.lessonCount, 0), 15);
+  assert.equal(report.parts.reduce((sum, part) => sum + part.lessonCount, 0), 16);
 });
 
 test("Part 04-06 structured blocks preserve legacy bodies and formula conditions visibly", () => {
@@ -916,6 +918,26 @@ test("Part 07-09 attach primary sources to material, loss, and control-loop clai
     assert.equal(source.title, title, `${url} title`);
     assert.equal(source.kind, kind, `${url} kind`);
   }
+});
+
+test("circuit handoff lesson preserves ordered design evidence", () => {
+  const visibleLessonText = (id) => lessonById.get(id).blocks
+    .flatMap((block) => block.segments ?? [])
+    .map((segment) => segment.text ?? segment.items?.join(" ") ?? segment.expression ?? "")
+    .join(" ");
+
+  const handoff = visibleLessonText("design-handoff");
+  assert.match(handoff, /요구사항[\s\S]*블록도[\s\S]*회로도[\s\S]*BOM[\s\S]*layout constraint/);
+  assert.match(handoff, /ERC[^.]*보장하지/);
+  for (const artifact of ["power tree", "net class", "test point", "revision", "acceptance"]) {
+    assert.match(handoff, new RegExp(artifact, "i"), `handoff artifact ${artifact}`);
+  }
+});
+
+test("circuit handoff lesson uses official traceable sources and a local diagram", () => {
+  const handoff = lessonById.get("design-handoff");
+  assert.equal(handoff.diagram, "assets/diagrams/design-handoff.svg");
+  assert.ok(handoff.sources.some(({ url }) => url === "https://www.ipc.org/ipc-design-standards"));
 });
 
 test("Part 10-12 import the shared structured lesson DSL without local copies", async () => {
@@ -1450,11 +1472,11 @@ test("generated manifest paths cover exactly the thirty-eight generated assets",
   }
 });
 
-test("the other twenty-three entries reuse a visual already present in that lesson", () => {
+test("the other twenty-four entries reuse a visual already present in that lesson", () => {
   const generatedIds = new Set(generatedLessonIds);
   const existingLessonIds = expectedLessonIds.filter((id) => !generatedIds.has(id));
 
-  assert.equal(existingLessonIds.length, 23);
+  assert.equal(existingLessonIds.length, 24);
   for (const lessonId of existingLessonIds) {
     const lesson = lessonById.get(lessonId);
     const entries = visualManifest[lessonId] ?? [];
