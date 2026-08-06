@@ -29,5 +29,5 @@ export const courseMeta = {
   title: "PCB HW Study Studio",
   subtitle: "회로의 전하에서 보드 검증의 판단까지",
   version: "2.0",
-  updated: "2026-07-25",
+  updated: "2026-08-06",
 };

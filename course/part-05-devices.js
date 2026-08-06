@@ -34,6 +34,16 @@ const TI_LOGIC = {
   url: "https://www.ti.com/lit/an/szza036c/szza036c.pdf",
   kind: "manufacturer-application-note",
 };
+const IPC_DESIGN_STANDARDS = {
+  title: "IPC — PCB Design Standards",
+  url: "https://www.ipc.org/ipc-design-standards",
+  kind: "standards-body-catalog",
+};
+const NASA_DERATING = {
+  title: "NASA NEPP — EEE-INST-002 Instructions for EEE Parts Selection, Screening, Qualification, and Derating",
+  url: "https://nepp.nasa.gov/pages/EEE-INST-002.cfm",
+  kind: "government-reliability-standard-home",
+};
 
 const lessons = [
   conceptLesson({
@@ -448,6 +458,93 @@ const lessons = [
         concept: "V_IL(max)·V_IH(min)과 한 샘플의 실제 스위칭 임계값이 왜 같은 양이 아닌지 설명하라.",
         calculation: "VOH(min)=2.4 V, VIH(min)=2.0 V, VIL(max)=0.8 V, VOL(max)=0.4 V일 때 두 noise margin을 구하라.",
         judgment: "전원이 꺼진 1.8 V IC 입력에 3.3 V 신호가 들어올 때 단순 전압 호환 외에 주입 전류·OE·시퀀스를 어떻게 검증할지 판단하라.",
+      },
+    ),
+  }),
+  conceptLesson({
+    id: "design-handoff",
+    title: "회로설계 업무 흐름과 인수물",
+    summary: "요구사항을 회로도·BOM·layout constraint와 검증 evidence로 연결한다.",
+    duration: 38,
+    tags: ["회로설계", "BOM", "ERC", "인수물"],
+    diagram: "assets/diagrams/design-handoff.svg",
+    learningObjectives: [
+      "동작 상태·환경·interface 요구를 정량 acceptance 기준으로 바꾼다.",
+      "block diagram과 power tree로 전압 도메인·clock/reset·보호 경계를 정의한다.",
+      "부품 정격·공차·온도·aging을 worst case와 derating으로 검토한다.",
+      "회로도 계산·simulation과 ERC의 역할 및 보장 한계를 구분한다.",
+      "BOM·layout constraint·test point·검증 evidence를 revision-controlled 인수물로 묶는다.",
+    ],
+    sources: [TI_LOGIC, IPC_DESIGN_STANDARDS, NASA_DERATING],
+    safety: [
+      "전원·고전압·배터리·대용량 capacitor가 포함된 설계 review에서는 저장에너지, 방전, 절연, current limit과 측정 category를 제품별 안전 절차로 먼저 고정한다.",
+    ],
+    question: narrative(
+      "회로도가 ERC를 통과했는데도 Artwork·시제품·양산 단계에서 같은 설계 문제가 반복되는 이유는 무엇일까?",
+      "연결 규칙만 전달되고 요구사항의 조건, worst-case 판단, 물리 배치 제약과 합격 evidence가 다음 담당자에게 revision-controlled 인수물로 넘어가지 않았기 때문이다.",
+    ),
+    answer: narrative(
+      "요구사항 → 블록도와 power tree → 부품 선정 → 회로도·계산·simulation·ERC → BOM과 대체품 → net class·layout constraint·test point → 검증 acceptance evidence 순서로 설계 근거를 연결한다.",
+      "각 단계는 파일 목록이 아니라 다음 검토자가 같은 조건과 revision으로 판단을 재현할 수 있는 계약이다.",
+    ),
+    intuition: narrative(
+      "회로설계는 도면을 벽 너머로 던지는 relay가 아니라 판단 근거를 이어 붙이는 traceability chain이다. 한 고리가 오래된 revision이면 뒤의 검증 결과도 다른 설계를 증명하게 된다.",
+      "power tree는 전원의 의존성과 에너지 경계를, block diagram은 interface 책임을 드러낸다. 이 두 지도가 있어야 상세 회로의 숫자와 layout 제약이 시스템 요구로 되돌아간다.",
+    ),
+    principle: narrative(
+      "요구사항에는 정상·startup·shutdown·fault 상태, 전압·전류·timing·온도·수명 조건과 측정 가능한 acceptance를 둔다. 부품은 recommended operating range, tolerance, PVT, aging과 승인 대체품까지 같은 조건에서 비교한다.",
+      "ERC 통과는 연결 규칙을 확인할 뿐 정격·안정도·SI/PI margin·안전·layout 품질을 보장하지 않는다. 계산과 simulation도 모델·경계조건·corner와 evidence revision이 기록될 때 검토 가능한 근거가 된다.",
+      "회로도 net 이름은 BOM, net class, placement keepout, return-path 요구, test point와 검증 항목에 추적된다. 변경은 영향받는 owner와 acceptance를 식별한 뒤 같은 release revision으로 닫는다.",
+    ),
+    formula: formulaBlock({
+      body: "설계 margin M은 같은 물리량과 기준 방향에서 허용 limit에서 worst-case prediction을 뺀 값으로 정의한다.",
+      expression: "M = limit − worst-case prediction",
+      label: "조건이 고정된 설계 여유",
+      conditions: [
+        "limit과 prediction은 전압·전류·온도·시간 등 같은 물리량, 단위와 reference direction을 사용한다.",
+        "normal·startup·shutdown·fault 중 같은 operating state와 같은 load·source 상태를 비교한다.",
+        "PVT와 환경, 부품·제조 tolerance, 온도·aging 및 measurement uncertainty를 worst case에 포함한다.",
+        "계산·simulation·datasheet와 acceptance evidence는 회로도·BOM·firmware와 같은 release revision을 가리킨다.",
+      ],
+      notes: [
+        "상한 규격에서는 M>0이 여유를 뜻한다. 하한 규격은 부호와 reference direction을 먼저 정의해 같은 형태로 바꾼다.",
+        "typical curve만 사용한 양의 margin은 보증 margin이 아니며, 서로 다른 조건의 최대·최소를 조합할 때 물리적으로 동시에 가능한 corner인지 확인한다.",
+      ],
+    }),
+    pcb: pcbBlock(
+      "인수물의 owner와 다음 검토자를 명시하면 schematic 판단이 Artwork와 시스템 검증에서 사라지지 않는다.",
+      [
+        "layout owner에는 footprint/pin map, net class, placement·routing constraint, critical loop와 test point를 넘긴다.",
+        "SI/PI owner에는 source/load model, stackup·impedance, return path, rail transient와 target margin 조건을 넘긴다.",
+        "firmware와 mechanical owner에는 sequencing·strap·clock/reset, connector·keepout·thermal·mounting 경계를 넘긴다.",
+        "procurement에는 제조사 부품번호와 qualified alternate 조건, validation에는 acceptance·instrument·test access·revision을 넘긴다.",
+      ],
+    ),
+    measure: measurementBlock(
+      "한 power rail과 한 digital interface를 골라 요구사항에서 실제 evidence까지 양방향 trace audit를 수행한다.",
+      {
+        connection: "연결: rail의 source–load–return과 interface의 transmitter–interconnect–receiver를 회로도에서 따라가고 지정 test point와 가까운 reference에 안전한 probe를 연결한다.",
+        settings: "설정: BOM fitted option, firmware state, load, temperature, bandwidth·probe와 acceptance limit을 released revision에서 가져오며 current limit과 저장에너지 절차를 적용한다.",
+        observation: "관찰: power tree 상태, rail DC/transient margin, digital threshold·timing을 기록하고 schematic net, BOM item, layout constraint, test point와 acceptance evidence ID를 함께 남긴다.",
+        uncertainty: "오차: probe loading·ground loop, source/load tolerance, 온도·aging, instrument calibration과 stale revision 가능성을 uncertainty 및 deviation 기록에 포함한다.",
+      },
+    ),
+    failure: failureBlock(
+      "파일은 많아도 조건과 revision이 연결되지 않으면 인수물이 아니라 서로 다른 설계의 snapshot 모음이다.",
+      [
+        "회로도는 최신인데 BOM·centroid·layout constraint 또는 validation procedure가 stale revision을 가리킨다.",
+        "datasheet typical 값만 사용해 PVT·tolerance·aging corner에서 margin이 사라진다.",
+        "pin-compatible alternate를 정격·동특성·package·qualification 확인 없이 동일 부품으로 승인한다.",
+        "ERC를 전기 성능 proof로 해석하고 stability·SI/PI·thermal·safety review를 생략한다.",
+        "test point와 isolation option이 없어 시제품에서 acceptance를 관측하지 못한다.",
+      ],
+    ),
+    checkpoint: checkpointBlock(
+      "요구사항·설계 판단·물리 제약·측정 evidence를 같은 revision으로 닫는다.",
+      {
+        concept: "ERC가 찾는 오류와 찾지 못하는 정격·stability·SI/PI·safety·layout 위험을 각각 예로 들어 설명하라.",
+        calculation: "상한 1.26 V rail에서 PVT·공차를 포함한 worst-case prediction이 1.21 V라면 M을 계산하고 측정 uncertainty 20 mV를 반영한 guardband를 판단하라.",
+        judgment: "승인 대체품의 input capacitance가 달라졌을 때 BOM만 바꿀지 회로도·layout constraint·SI simulation·acceptance evidence 중 무엇을 재검토할지 정하라.",
       },
     ),
   }),

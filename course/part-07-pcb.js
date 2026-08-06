@@ -24,6 +24,16 @@ const IPC_REVISION_RESOURCES = {
   url: "https://www.ipc.org/ipc-standards-related-resources",
   kind: "standards-body-revision-resource",
 };
+const IPC_DOCUMENT_REVISIONS = {
+  title: "IPC — Document Revision Table",
+  url: "https://www.ipc.org/ipc-document-revision-table",
+  kind: "standards-body-revision-resource",
+};
+const IPC_ASSEMBLY_J_RELEASE = {
+  title: "IPC — J Revisions to J-STD-001 and IPC-A-610",
+  url: "https://www.ipc.org/news-release/ipc-releases-j-revisions-two-leading-standards-electronics-assembly",
+  kind: "standards-body-news-release",
+};
 const TI_HIGH_SPEED_LAYOUT = {
   title: "Texas Instruments — High-Speed Layout Guidelines",
   url: "https://www.ti.com/lit/an/scaa082/scaa082.pdf",
@@ -493,6 +503,93 @@ const lessons = [
         concept: "clearance와 creepage가 각각 어떤 경로이며 왜 하나의 보편 mm 값으로 정할 수 없는지 설명하라.",
         calculation: "세 독립 치수의 1σ가 25, 30, 20 µm일 때 RSS σ와 worst-case 합을 구하고 safety boundary에 어느 쪽을 쓸지 논증하라.",
         judgment: "DRC는 통과하지만 fabricator가 annular ring 부족을 경고했을 때 pad, drill, finished hole, registration과 표준 요구를 어떤 순서로 확인할지 정하라.",
+      },
+    ),
+  }),
+  conceptLesson({
+    id: "smt-process-control",
+    title: "SMT 공정과 품질 관리",
+    summary: "Bare PCB와 부품을 paste·placement·reflow·inspection evidence로 PCBA에 연결한다.",
+    duration: 42,
+    tags: ["SMT", "SPI", "AOI", "reflow", "PCBA"],
+    diagram: "assets/diagrams/smt-process.svg",
+    learningObjectives: [
+      "입고 관리에서 controlled rework까지 SMT line의 순서와 공정별 evidence를 설명한다.",
+      "stencil·solder paste·aperture와 SPI 측정값이 인쇄 품질에 주는 영향을 구분한다.",
+      "centroid·rotation·polarity·fiducial과 first-article placement를 검증한다.",
+      "paste·부품·Bare PCB·oven에 종속된 board-specific reflow profile을 판단한다.",
+      "SPI·AOI·X-ray·전기/기능 시험의 보완적 coverage와 lot/revision traceability를 설계한다.",
+    ],
+    sources: [IPC_DOCUMENT_REVISIONS, IPC_ASSEMBLY_J_RELEASE, IPC_DESIGN_STANDARDS],
+    safety: [
+      "reflow oven·hot plate·soldering iron과 방금 나온 PCBA는 화상 위험이 있고 flux·cleaner는 흄과 인화 위험이 있으므로 승인된 배기·PPE·화학물질 절차와 냉각 시간을 적용한다.",
+    ],
+    question: narrative(
+      "Bare PCB와 정상 부품을 사용했는데도 SMT lot에서 open·bridge·극성 불량과 간헐 기능 불량이 함께 나타나는 이유는 무엇일까?",
+      "paste 인쇄, placement, thermal process와 검사 measurement가 각각 분포와 기준을 가지며, release data와 feedback loop가 끊기면 서로 다른 결함 원인이 같은 최종 불량으로 보이기 때문이다.",
+    ),
+    answer: narrative(
+      "incoming Bare PCB·component control → solder paste printing → SPI → pick-and-place → reflow → AOI → 필요 근거가 있는 X-ray → electrical/functional test → controlled rework 순서로 공정과 evidence를 연결한다.",
+      "각 검사는 합격 도장만 찍는 단계가 아니라 직전 공정의 평균·분산·drift를 되돌리는 feedback이며, PCBA 판정은 released assembly data와 lot traceability에 묶인다.",
+    ),
+    intuition: narrative(
+      "SMT line은 부품을 붙이는 한 대의 기계가 아니라 paste 양, 좌표, 열 이력과 검사 판단이 이어지는 확률적 시스템이다. 끝에서 불량만 세면 어느 공정을 조정해야 하는지 알 수 없다.",
+      "Bare PCB는 부품이 없는 제작 완료 기판이고 PCBA는 부품 실장·납땜과 필요한 시험이 연결된 조립체다. fabrication data와 assembly data의 revision이 다르면 정상 공정도 틀린 제품을 정확히 만들 수 있다.",
+    ),
+    principle: narrative(
+      "조립 입력은 BOM, approved substitutions, centroid X/Y·rotation·side, assembly drawing, paste layer, polarity/pin-1, fiducials와 inspection criteria다. first article에서 이 데이터를 실제 package marking·land pattern·좌표 원점과 대조한다.",
+      "insufficient solder는 약한 joint·open, excess solder는 bridging을 만들 수 있다. pad의 젖음·thermal imbalance는 tombstone·skew, 오염·산화·profile 부적합은 open·head-in-pillow, 큰 hidden joint의 gas와 paste 상태는 void 위험을 바꾼다. polarity/orientation error는 좌표보다 library와 drawing 계약의 문제일 수 있다.",
+      "SPI·AOI·X-ray는 각각 paste, 보이는 배치·접합, hidden joint 구조라는 다른 detection coverage를 가지며 어느 하나도 root cause·전기 기능·lifetime reliability를 독립적으로 보장하지 않는다. 기능시험도 관측된 동작 조건 밖의 수명을 증명하지 않는다.",
+    ),
+    formula: formulaBlock({
+      body: "안정된 공정의 양쪽 specification 대비 capability는 평균 μ와 표준편차 σ로 Cpk를 조건부 계산한다.",
+      expression: "Cpk = min((USL−μ)/(3σ), (μ−LSL)/(3σ))",
+      label: "양측 규격에 대한 공정능력지수",
+      conditions: [
+        "공정이 관리상태로 안정되어 있고 subgroup와 시간 순서에서 special cause와 drift가 제거되지 않은 채 섞이지 않는다.",
+        "데이터가 대략 정규이며 표본이 독립적이고 평균·σ를 추정하기에 충분하다. 비정규·자기상관 공정은 적합한 capability 방법을 사용한다.",
+        "SPI 높이·면적·체적 등의 measurement system이 분해능·반복성·재현성 측면에서 공정 변동을 구분할 수 있다.",
+        "USL·LSL은 고객·제품·공정별 승인 기준이며 보편 stencil·paste·acceptability 숫자로 재사용하지 않는다.",
+      ],
+      notes: [
+        "Cpk는 무차원이고 μ·σ·USL·LSL은 같은 물리량과 단위를 사용한다. 한쪽 specification만 있으면 해당 방향의 capability만 계산한다.",
+        "높은 Cpk도 잘못된 측정 기준, 섞인 package family 또는 전기 기능과 무관한 proxy를 보완하지 못한다.",
+      ],
+    }),
+    pcb: pcbBlock(
+      "SMT capability는 land pattern 하나가 아니라 paste release, 열 균형, 배치·검사 접근과 panel support를 함께 설계한 결과다.",
+      [
+        "component land pattern과 solder mask·paste aperture를 package, solder volume, stencil process와 inspection capability에 맞춘다.",
+        "큰 copper·thermal via·plane connection이 양쪽 pad의 thermal mass를 다르게 만들어 tombstone이나 젖음 차이를 키우는지 검토한다.",
+        "courtyard, nozzle 접근, component height와 rework/inspection access를 확보하고 polarity·pin-1 표시를 assembly drawing과 일치시킨다.",
+        "global/local fiducial, panel rail·tooling hole·support 위치를 정해 placement datum, stencil registration과 board sag를 통제한다.",
+      ],
+    ),
+    measure: measurementBlock(
+      "first article은 released data에서 paste·placement·thermal profile·검사·기능 evidence까지 같은 board serial과 lot로 묶어 비교한다.",
+      {
+        connection: "연결: Bare PCB lot, paste lot, stencil revision, feeder/component lot와 PCBA serial을 traveler에 연결하고 profile thermocouple은 실제 package·pad·thermal mass를 대표하는 위치에 승인 방법으로 부착한다.",
+        settings: "설정: SPI recipe·centroid·rotation·AOI library·X-ray view·oven recipe와 electrical/functional test program이 같은 BOM·assembly drawing·paste data revision을 가리키게 한다.",
+        observation: "관찰: first-article paste 높이·면적·체적, placement offset·polarity, board-specific thermal profile, AOI/X-ray indication과 electrical/functional acceptance를 공정 순서대로 기록한다.",
+        uncertainty: "오차: SPI/AOI calibration, library threshold, X-ray projection·occlusion, thermocouple attachment, board loading, sampling bias와 false call/escape를 measurement system과 판정 uncertainty에 포함한다.",
+      },
+    ),
+    failure: failureBlock(
+      "최종 AOI 불량률만 관리하면 upstream drift와 검사 recipe 변화가 섞여 공정 원인이 보이지 않는다.",
+      [
+        "paste volume 부족을 placement pressure나 rework로 숨겨 open과 head-in-pillow의 원인을 남긴다.",
+        "centroid rotation convention·board side·origin을 확인하지 않아 polarity/orientation error가 반복된다.",
+        "다른 board·paste·package에서 얻은 reflow recipe를 profile 확인 없이 복사해 void·젖음·부품 열손상을 만든다.",
+        "AOI가 보지 못하는 BGA hidden joint를 합격으로 간주하거나 X-ray indication만으로 전기 기능과 root cause를 단정한다.",
+        "승인되지 않은 rework가 pad·intermetallic·열 이력을 바꾸지만 횟수·operator·결과를 serial에 남기지 않는다.",
+      ],
+    ),
+    checkpoint: checkpointBlock(
+      "공정별 입력·측정·판정·feedback을 하나의 traceable PCBA evidence chain으로 만든다.",
+      {
+        concept: "SPI·AOI·X-ray·electrical/functional test가 각각 무엇을 직접 보고 무엇을 보장하지 못하는지 설명하라.",
+        calculation: "paste volume의 LSL=0.80, USL=1.20, μ=0.95, σ=0.04일 때 Cpk를 계산하고 평균 이동과 분산 중 먼저 확인할 항목을 판단하라.",
+        judgment: "BGA에서 X-ray void indication과 간헐 open이 함께 보일 때 paste·placement·profile·land pattern·test evidence를 어떤 순서로 분리할지 정하라.",
       },
     ),
   }),
